@@ -1,7 +1,6 @@
 // ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../admin_preferences.dart';
 import '../../admin_profile_settings.dart';
 import '../../api/layanan_api.dart';
 import '../../main.dart' show DemoAccount, SessionPengguna, formatAppErrorMessage;
@@ -78,560 +77,596 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
   @override
   Widget build(BuildContext context) {
     final account = SessionPengguna.currentAccount ?? DemoAccount.pengelola;
-    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        title: const Text(
-          'Dashboard Pengelola',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-        ),
-        centerTitle: false,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh),
-            tooltip: 'Segarkan',
-            onPressed: _refresh,
-          ),
-          IconButton(
-            icon: const Icon(Icons.manage_accounts_outlined),
-            tooltip: 'Profil & Pengaturan',
-            onPressed: () => _openAdminSettings(account),
-          ),
-          IconButton(
-            icon: const Icon(Icons.logout),
-            tooltip: 'Keluar / Ganti Akun',
-            onPressed: () => _confirmLogout(context),
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: colors.surface,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: colors.outlineVariant, width: 0.8),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF172033).withValues(alpha: 0.04),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  )
-                ],
-              ),
-              child: Row(
-                children: [
-                  const CircleAvatar(
-                    radius: 24,
-                    backgroundColor: Color(0xFFFEF3C7),
-                    child: Icon(
-                      Icons.admin_panel_settings_rounded,
-                      size: 28,
-                      color: Color(0xFFD97706),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Text(
-                              AdminPreferences.profileName ?? account.nama,
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: const Text(
-                                'ADMIN',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFFD97706),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          account.subNama,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  OutlinedButton.icon(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor: const Color(0xFFB91C1C),
-                      side: const BorderSide(color: Color(0xFFFECACA), width: 1),
-                      backgroundColor: const Color(0xFFFEF2F2),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      minimumSize: const Size(0, 32),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                    ),
-                    icon: const Icon(Icons.logout, size: 14),
-                    label: const Text(
-                      'Keluar',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    onPressed: () => _confirmLogout(context),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 18),
-
-            Row(
-              children: [
-                Expanded(
-                  child: Consumer(
-                    builder: (context, ref, _) {
-                      final produkAsync = widget.loadStats
-                          ? ref.watch(kelolaProdukProvider)
-                          : null;
-                      final bool isProdukLoading =
-                          produkAsync?.isLoading ?? false;
-                      final bool isProdukError = produkAsync?.hasError ?? false;
-                      final int countProduk = produkAsync?.value?.length ?? 0;
-
-                      return Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(0xFFE5E7EB),
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFFEF3C7),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.inventory_2_rounded,
-                                size: 20,
-                                color: Color(0xFFD97706),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            isProdukLoading
-                                ? const SizedBox(
-                                    height: 22,
-                                    width: 22,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : isProdukError
-                                    ? InkWell(
-                                        onTap: () => ref
-                                            .read(kelolaProdukProvider.notifier)
-                                            .refresh(),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.refresh,
-                                                size: 16,
-                                                color: Color(0xFFB91C1C)),
-                                            SizedBox(width: 4),
-                                            Text(
-                                              'Ulangi',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFFB91C1C),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )
-                                    : Text(
-                                        '$countProduk',
-                                        style: const TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF172033),
-                                        ),
-                                      ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'Total Produk',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+      backgroundColor: const Color(0xFFF7F8FA),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: CustomScrollView(
+            slivers: [
+              // ── Professional Clean Admin Top Bar ────────────────────────────
+              SliverAppBar(
+                pinned: true,
+                backgroundColor: Colors.white,
+                surfaceTintColor: Colors.transparent,
+                elevation: 0,
+                expandedHeight: 0,
+                automaticallyImplyLeading: false,
+                bottom: PreferredSize(
+                  preferredSize: const Size.fromHeight(1),
+                  child: Container(height: 1, color: const Color(0xFFE5E7EB)),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Consumer(
-                    builder: (context, ref, _) {
-                      final pesananAsync = widget.loadStats
-                          ? ref.watch(kelolaPesananProvider)
-                          : null;
-                      final bool isPesananLoading =
-                          pesananAsync?.isLoading ?? false;
-                      final bool isPesananError =
-                          pesananAsync?.hasError ?? false;
-                      final int countPesananMasuk =
-                          pesananAsync?.value?.length ?? 0;
-
-                      return Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: const Color(0xFFE5E7EB),
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: const Color(0xFFEAF0F7),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                Icons.assignment_rounded,
-                                size: 20,
-                                color: Color(0xFF0B2342),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            isPesananLoading
-                                ? const SizedBox(
-                                    height: 22,
-                                    width: 22,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : isPesananError
-                                    ? InkWell(
-                                        onTap: () => ref
-                                            .read(kelolaPesananProvider.notifier)
-                                            .refresh(),
-                                        child: const Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(Icons.refresh,
-                                                size: 16,
-                                                color: Color(0xFFB91C1C)),
-                                            SizedBox(width: 4),
-                                            Text(
-                                              'Ulangi',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.bold,
-                                                color: Color(0xFFB91C1C),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )
-                                    : Text(
-                                        '$countPesananMasuk',
-                                        style: const TextStyle(
-                                          fontSize: 22,
-                                          fontWeight: FontWeight.w800,
-                                          color: Color(0xFF172033),
-                                        ),
-                                      ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              'Pesanan Masuk',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w500,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
-
-            Consumer(
-              builder: (context, ref, _) {
-                if (!widget.loadStats) return const SizedBox.shrink();
-                final produkAsync = ref.watch(kelolaProdukProvider);
-                final pesananAsync = ref.watch(kelolaPesananProvider);
-                final isProdukError = produkAsync.hasError;
-                final isPesananError = pesananAsync.hasError;
-                if (!isProdukError && !isPesananError) {
-                  return const SizedBox.shrink();
-                }
-
-                String errorMessage = '';
-                if (isProdukError) {
-                  errorMessage = formatAppErrorMessage(produkAsync.error!);
-                } else if (isPesananError) {
-                  errorMessage = formatAppErrorMessage(pesananAsync.error!);
-                }
-
-                return Column(
+                title: Row(
                   children: [
-                    const SizedBox(height: 16),
                     Container(
-                      padding: const EdgeInsets.all(12),
+                      width: 36,
+                      height: 36,
                       decoration: BoxDecoration(
-                        color: const Color(0xFFFEF2F2),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFFECACA)),
+                        color: const Color(0xFF0B2342),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.error_outline,
-                              size: 18, color: Color(0xFFB91C1C)),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              errorMessage,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFFB91C1C),
-                              ),
+                      child: const Icon(
+                        Icons.store_mall_directory_rounded,
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: const [
+                          Text(
+                            'ATK Mart',
+                            style: TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              color: Color(0xFF172033),
                             ),
                           ),
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              foregroundColor: const Color(0xFFB91C1C),
-                              padding: const EdgeInsets.symmetric(horizontal: 8),
-                              minimumSize: const Size(0, 32),
-                            ),
-                            onPressed: _refresh,
-                            child: const Text(
-                              'Coba Lagi',
-                              style: TextStyle(fontWeight: FontWeight.bold),
+                          Text(
+                            'Dashboard Pengelola',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Color(0xFF6B7280),
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                         ],
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
-
-            const SizedBox(height: 24),
-            const Text(
-              'Menu Operasional Toko',
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF172033),
-              ),
-            ),
-            const SizedBox(height: 4),
-            const Text(
-              'Kelola katalog barang dan pantau seluruh transaksi pesanan masuk.',
-              style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
-            ),
-            const SizedBox(height: 16),
-
-            Consumer(
-              builder: (context, ref, _) {
-                final produkAsync = widget.loadStats
-                    ? ref.watch(kelolaProdukProvider)
-                    : null;
-                final bool isProdukLoading =
-                    produkAsync?.isLoading ?? false;
-                final bool isProdukError = produkAsync?.hasError ?? false;
-                final int countProduk = produkAsync?.value?.length ?? 0;
-
-                return _buildAdminMenuCard(
-                  context,
-                  title: 'Kelola Produk',
-                  subtitle:
-                      'Tambah produk baru, ubah harga satuan & grosir, sesuaikan stok ATK, dan konfigurasi ketersediaan pre-order.',
-                  icon: Icons.inventory_2_rounded,
-                  color: const Color(0xFFD97706),
-                  countLabel: isProdukLoading
-                      ? null
-                      : isProdukError
-                          ? 'Gagal memuat'
-                          : '$countProduk Produk Terdaftar',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const KelolaProdukPage()),
-                    );
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: 16),
-
-            Consumer(
-              builder: (context, ref, _) {
-                final pesananAsync = widget.loadStats
-                    ? ref.watch(kelolaPesananProvider)
-                    : null;
-                final bool isPesananLoading =
-                    pesananAsync?.isLoading ?? false;
-                final bool isPesananError =
-                    pesananAsync?.hasError ?? false;
-                final int countPesananMasuk =
-                    pesananAsync?.value?.length ?? 0;
-
-                return _buildAdminMenuCard(
-                  context,
-                  title: 'Kelola Pesanan',
-                  subtitle:
-                      'Konfirmasi stok pre-order, verifikasi pembayaran/COD, dan perbarui tahapan proses pesanan masuk.',
-                  icon: Icons.assignment_rounded,
-                  color: const Color(0xFF0B2342),
-                  countLabel: isPesananLoading
-                      ? null
-                      : isPesananError
-                          ? 'Gagal memuat'
-                          : '$countPesananMasuk Pesanan Masuk',
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const KelolaPesananPage()),
-                    );
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: 24),
-
-            _buildAdminMenuCard(
-              context,
-              title: 'Profil & Pengaturan',
-              subtitle:
-                  'Kelola profil admin, tema, notifikasi, dan informasi akun.',
-              icon: Icons.manage_accounts_rounded,
-              color: const Color(0xFF0F766E),
-              onTap: () => _openAdminSettings(account),
-            ),
-            const SizedBox(height: 24),
-
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFEAF0F7),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFBDD5ED)),
-              ),
-              child: const Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.shield_outlined,
-                      size: 18, color: Color(0xFF1D4ED8)),
-                  SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      'Mode Pengelola: Akses administratif menggunakan token pengelola. Seluruh aksi konfirmasi pembayaran dan perubahan stok langsung tersinkronisasi ke server Laravel.',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF1E40AF),
-                        height: 1.4,
+                    // Admin role badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEAF0F7),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: const Color(0xFFBDD5ED), width: 0.8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: const [
+                          Icon(
+                            Icons.admin_panel_settings_rounded,
+                            size: 13,
+                            color: Color(0xFF0B2342),
+                          ),
+                          SizedBox(width: 4),
+                          Text(
+                            'ADMIN',
+                            style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
+                              color: Color(0xFF0B2342),
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    // Settings icon button
+                    IconButton(
+                      onPressed: () => _openAdminSettings(account),
+                      icon: const Icon(
+                        Icons.manage_accounts_outlined,
+                        color: Color(0xFF6B7280),
+                        size: 21,
+                      ),
+                      tooltip: 'Profil & Pengaturan',
+                    ),
+                    // Logout icon button
+                    IconButton(
+                      onPressed: () => _confirmLogout(context),
+                      icon: const Icon(
+                        Icons.logout_rounded,
+                        color: Color(0xFFDC2626),
+                        size: 20,
+                      ),
+                      tooltip: 'Keluar',
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+
+              // ── Compact Operational Metrics (Row) ───────────────────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                  child: Row(
+                    children: [
+                      // Stat 1: Total Produk
+                      Expanded(
+                        child: Consumer(
+                          builder: (context, ref, _) {
+                            final produkAsync = widget.loadStats
+                                ? ref.watch(kelolaProdukProvider)
+                                : null;
+                            final bool isProdukLoading =
+                                produkAsync?.isLoading ?? false;
+                            final bool isProdukError =
+                                produkAsync?.hasError ?? false;
+                            final int countProduk =
+                                produkAsync?.value?.length ?? 0;
+                            return _CompactStatCard(
+                              title: 'Total Produk',
+                              value: isProdukLoading
+                                  ? '—'
+                                  : isProdukError
+                                      ? '!'
+                                      : '$countProduk',
+                              icon: Icons.inventory_2_rounded,
+                              iconColor: const Color(0xFF0B2342),
+                              iconBg: const Color(0xFFEAF0F7),
+                              isLoading: isProdukLoading,
+                              isError: isProdukError,
+                              onRetry: isProdukError
+                                  ? () => ref
+                                      .read(kelolaProdukProvider.notifier)
+                                      .refresh()
+                                  : null,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const KelolaProdukPage()),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      // Stat 2: Pesanan Masuk
+                      Expanded(
+                        child: Consumer(
+                          builder: (context, ref, _) {
+                            final pesananAsync = widget.loadStats
+                                ? ref.watch(kelolaPesananProvider)
+                                : null;
+                            final bool isPesananLoading =
+                                pesananAsync?.isLoading ?? false;
+                            final bool isPesananError =
+                                pesananAsync?.hasError ?? false;
+                            final int countPesanan =
+                                pesananAsync?.value?.length ?? 0;
+                            return _CompactStatCard(
+                              title: 'Pesanan Masuk',
+                              value: isPesananLoading
+                                  ? '—'
+                                  : isPesananError
+                                      ? '!'
+                                      : '$countPesanan',
+                              icon: Icons.receipt_long_rounded,
+                              iconColor: const Color(0xFF16754B),
+                              iconBg: const Color(0xFFECFDF5),
+                              isLoading: isPesananLoading,
+                              isError: isPesananError,
+                              onRetry: isPesananError
+                                  ? () => ref
+                                      .read(kelolaPesananProvider.notifier)
+                                      .refresh()
+                                  : null,
+                              onTap: () => Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                    builder: (_) => const KelolaPesananPage()),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // ── Error Banner if any ─────────────────────────────────────────
+              SliverToBoxAdapter(
+                child: Consumer(
+                  builder: (context, ref, _) {
+                    if (!widget.loadStats) return const SizedBox.shrink();
+                    final produkAsync = ref.watch(kelolaProdukProvider);
+                    final pesananAsync = ref.watch(kelolaPesananProvider);
+                    final isProdukError = produkAsync.hasError;
+                    final isPesananError = pesananAsync.hasError;
+                    if (!isProdukError && !isPesananError) {
+                      return const SizedBox.shrink();
+                    }
+
+                    String errorMessage = '';
+                    if (isProdukError) {
+                      errorMessage = formatAppErrorMessage(produkAsync.error!);
+                    } else if (isPesananError) {
+                      errorMessage = formatAppErrorMessage(pesananAsync.error!);
+                    }
+
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFEF2F2),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: const Color(0xFFFECACA), width: 0.8),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.error_outline,
+                                size: 18, color: Color(0xFFB91C1C)),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                errorMessage,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFFB91C1C),
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              style: TextButton.styleFrom(
+                                foregroundColor: const Color(0xFFB91C1C),
+                                padding: const EdgeInsets.symmetric(horizontal: 8),
+                                minimumSize: const Size(0, 32),
+                              ),
+                              onPressed: _refresh,
+                              child: const Text(
+                                'Coba Lagi',
+                                style: TextStyle(fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              // ── Menu Section Title ──────────────────────────────────────────
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(16, 20, 16, 10),
+                  child: Text(
+                    'Menu Operasional Toko',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: Color(0xFF172033),
+                    ),
+                  ),
+                ),
+              ),
+
+              // ── Structured Operational Actions with Clear Hierarchy ─────────
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                sliver: Consumer(
+                  builder: (context, ref, _) {
+                    final produkCount = widget.loadStats
+                        ? (ref.watch(kelolaProdukProvider).value?.length ?? 0)
+                        : 0;
+                    final pesananCount = widget.loadStats
+                        ? (ref.watch(kelolaPesananProvider).value?.length ?? 0)
+                        : 0;
+
+                    return SliverList(
+                      delegate: SliverChildListDelegate([
+                        // Operational Card 1: Kelola Produk
+                        _OperationalActionCard(
+                          title: 'Kelola Produk',
+                          subtitle: produkCount > 0
+                              ? '$produkCount Produk Terdaftar'
+                              : 'Kelola katalog dan stok',
+                          description:
+                              'Tambah produk baru, perbarui stok fisik, atur foto produk, dan tentukan tingkatan harga grosir toko.',
+                          icon: Icons.inventory_2_rounded,
+                          iconColor: const Color(0xFF0B2342),
+                          iconBg: const Color(0xFFEAF0F7),
+                          badgeLabel: produkCount > 0 ? '$produkCount Produk' : null,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const KelolaProdukPage()),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Operational Card 2: Kelola Pesanan
+                        _OperationalActionCard(
+                          title: 'Kelola Pesanan',
+                          subtitle: pesananCount > 0
+                              ? '$pesananCount Pesanan Masuk'
+                              : 'Konfirmasi dan pengiriman pesanan',
+                          description:
+                              'Verifikasi konfirmasi transfer bank, proses pesanan masuk, dan perbarui status pengiriman pelanggan.',
+                          icon: Icons.receipt_long_rounded,
+                          iconColor: const Color(0xFF16754B),
+                          iconBg: const Color(0xFFECFDF5),
+                          badgeLabel: pesananCount > 0 ? '$pesananCount Masuk' : null,
+                          onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const KelolaPesananPage()),
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+
+                        // Operational Card 3: Profil & Pengaturan
+                        _OperationalActionCard(
+                          title: 'Profil & Pengaturan',
+                          subtitle: 'Kelola akun dan preferensi',
+                          description:
+                              'Atur nama profil pengelola toko, preferensi lokal, dan konfigurasi sesi administratif.',
+                          icon: Icons.manage_accounts_rounded,
+                          iconColor: const Color(0xFF475569),
+                          iconBg: const Color(0xFFF1F5F9),
+                          badgeLabel: 'Admin',
+                          onTap: () => _openAdminSettings(account),
+                        ),
+                      ]),
+                    );
+                  },
+                ),
+              ),
+
+              // ── Admin Operational Guarantee Banner ──────────────────────────
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 20, 16, 32),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFEAF0F7),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Icon(
+                            Icons.shield_outlined,
+                            size: 18,
+                            color: Color(0xFF0B2342),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Akses Administratif Terenkripsi',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: Color(0xFF172033),
+                                ),
+                              ),
+                              SizedBox(height: 2),
+                              Text(
+                                'Mode Pengelola: Akses administratif menggunakan token pengelola. Seluruh aksi konfirmasi pembayaran dan perubahan stok langsung tersinkronisasi ke server Laravel.',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: Color(0xFF6B7280),
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
+}
 
-  Widget _buildAdminMenuCard(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required Color color,
-    String? countLabel,
-    required VoidCallback onTap,
-  }) {
-    final colors = Theme.of(context).colorScheme;
+// ── Compact Stat Card Component ───────────────────────────────────────────────
+class _CompactStatCard extends StatelessWidget {
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final bool isLoading;
+  final bool isError;
+  final VoidCallback? onRetry;
+  final VoidCallback onTap;
+
+  const _CompactStatCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    this.isLoading = false,
+    this.isError = false,
+    this.onRetry,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: colors.outlineVariant, width: 1),
-        boxShadow: [
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+        boxShadow: const [
           BoxShadow(
-            color: const Color(0xFF172033).withValues(alpha: 0.03),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          )
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
         ],
       ),
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap,
+          onTap: isError ? onRetry : onTap,
+          borderRadius: BorderRadius.circular(12),
           child: Padding(
-            padding: const EdgeInsets.all(18),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Icon(icon, size: 21, color: iconColor),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: Color(0xFF6B7280),
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      if (isLoading)
+                        const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      else if (isError)
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: const [
+                            Icon(Icons.refresh, size: 14, color: Color(0xFFB91C1C)),
+                            SizedBox(width: 4),
+                            Text(
+                              'Coba Lagi',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFFB91C1C),
+                              ),
+                            ),
+                          ],
+                        )
+                      else
+                        Text(
+                          value,
+                          style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: iconColor,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ── Operational Action Card with Clear Hierarchy ──────────────────────────────
+class _OperationalActionCard extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final String description;
+  final IconData icon;
+  final Color iconColor;
+  final Color iconBg;
+  final String? badgeLabel;
+  final VoidCallback onTap;
+
+  const _OperationalActionCard({
+    required this.title,
+    required this.subtitle,
+    required this.description,
+    required this.icon,
+    required this.iconColor,
+    required this.iconBg,
+    this.badgeLabel,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x05000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(14),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 52,
-                  height: 52,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(14),
+                    color: iconBg,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: Icon(icon, size: 28, color: color),
+                  child: Icon(icon, size: 22, color: iconColor),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -644,35 +679,59 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
                             child: Text(
                               title,
                               style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF172033),
                               ),
                             ),
                           ),
-                          const Icon(
-                            Icons.arrow_forward_ios_rounded,
-                            size: 16,
-                            color: Color(0xFF94A3B8),
-                          ),
+                          if (badgeLabel != null)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 7, vertical: 2.5),
+                              decoration: BoxDecoration(
+                                color: iconBg,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                badgeLabel!,
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: iconColor,
+                                ),
+                              ),
+                            ),
                         ],
                       ),
-                      if (countLabel != null) ...[
-                        const SizedBox(height: 3),
-                        Text(
-                          countLabel,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                            color: color,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 6),
+                      const SizedBox(height: 2),
                       Text(
                         subtitle,
-                        style: const TextStyle(fontSize: 12.5, height: 1.35),
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: iconColor,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        description,
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: Color(0xFF6B7280),
+                          height: 1.35,
+                        ),
                       ),
                     ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                const Padding(
+                  padding: EdgeInsets.only(top: 10),
+                  child: Icon(
+                    Icons.chevron_right_rounded,
+                    size: 20,
+                    color: Color(0xFF9CA3AF),
                   ),
                 ),
               ],

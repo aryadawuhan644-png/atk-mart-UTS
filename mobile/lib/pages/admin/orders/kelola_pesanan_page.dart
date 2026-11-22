@@ -258,10 +258,13 @@ class KelolaPesananPage extends ConsumerWidget {
           final countDibatalkan =
               allOrders.where((o) => o.status == 'dibatalkan').length;
 
-          return Column(
-            children: [
-              Container(
-                color: Colors.white,
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1000),
+              child: Column(
+                children: [
+                  Container(
+                    color: Colors.white,
                 width: double.infinity,
                 child: SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
@@ -566,7 +569,7 @@ class KelolaPesananPage extends ConsumerWidget {
                       ),
               ),
             ],
-          );
+          )));
         },
       ),
     );

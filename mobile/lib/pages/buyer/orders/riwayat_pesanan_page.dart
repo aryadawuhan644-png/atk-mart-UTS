@@ -87,10 +87,13 @@ class RiwayatPesananPageState extends ConsumerState<RiwayatPesananPage> {
               ]),
             ])));
           }
-          return RefreshIndicator(
-            color: const Color(0xFF0B2342),
-            onRefresh: () async => _reload(),
-            child: ListView.separated(
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: RefreshIndicator(
+                color: const Color(0xFF0B2342),
+                onRefresh: () async => _reload(),
+                child: ListView.separated(
               padding: const EdgeInsets.all(16),
               itemCount: orders.length,
               separatorBuilder: (_, _) => const SizedBox(height: 12),
@@ -141,9 +144,10 @@ class RiwayatPesananPageState extends ConsumerState<RiwayatPesananPage> {
                 );
               },
             ),
-          );
-        },
-      ),
+          )),
+        );
+      },
+    ),
     );
   }
 }

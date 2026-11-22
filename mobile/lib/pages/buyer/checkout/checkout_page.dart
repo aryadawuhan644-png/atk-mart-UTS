@@ -293,8 +293,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
           return Form(
             key: _formKey,
-            child: Column(
-              children: [
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: Column(
+                  children: [
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(16),
@@ -832,9 +835,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                 ),
               ],
             ),
-          );
-        },
-      ),
-    );
+          ),
+        ),
+      );
+    },
+  ),
+);
   }
 }

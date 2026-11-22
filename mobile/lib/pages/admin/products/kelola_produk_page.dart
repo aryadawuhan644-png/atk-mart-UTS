@@ -269,7 +269,10 @@ class _KelolaProdukPageState extends ConsumerState<KelolaProdukPage> {
             );
           }
 
-          final listContent = RefreshIndicator(
+          final listContent = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1000),
+              child: RefreshIndicator(
             onRefresh: () => ref.read(kelolaProdukProvider.notifier).refresh(),
             child: ListView.separated(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
@@ -397,7 +400,7 @@ class _KelolaProdukPageState extends ConsumerState<KelolaProdukPage> {
                 );
               },
             ),
-          );
+          )));
 
           if (produkAsync.isLoading) {
             return Column(

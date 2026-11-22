@@ -111,7 +111,10 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
 
           int countByStatus(String st) => activeOrders.where((o) => o.status == st).length;
 
-          return Column(children: [
+          return Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: Column(children: [
             SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -188,7 +191,7 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
                                 const SizedBox(height: 12),
                                 SizedBox(width: double.infinity, height: 38,
                                   child: OutlinedButton.icon(
-                                    style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF2563EB), side: const BorderSide(color: Color(0xFFBFDBFE), width: 1),
+                                    style: OutlinedButton.styleFrom(foregroundColor: const Color(0xFF0B2342), side: const BorderSide(color: Color(0xFF0B2342), width: 1),
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
                                     icon: const Icon(Icons.visibility_outlined, size: 16),
                                     label: const Text('Lihat Detail & Lacak Pesanan', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold)),
@@ -203,9 +206,10 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
                       ),
                     ),
             ),
-          ]);
-        },
-      ),
+          ])),
+        );
+      },
+    ),
     );
   }
 

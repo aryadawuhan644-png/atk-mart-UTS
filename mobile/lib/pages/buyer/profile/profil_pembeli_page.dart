@@ -59,7 +59,10 @@ class ProfilPembeliPage extends StatelessWidget {
       ),
       body: account == null
           ? const Center(child: Text('Akun tidak ditemukan.'))
-          : SingleChildScrollView(
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: SingleChildScrollView(
               padding: const EdgeInsets.all(20),
               child: Column(
                 children: [
@@ -222,7 +225,79 @@ class ProfilPembeliPage extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 16),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Informasi Layanan Toko',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF172033),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAF0F7),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.storefront_rounded, size: 18, color: Color(0xFF0B2342)),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Lokasi Toko', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                                  Text('Sukun, Kota Malang, Jawa Timur', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF172033))),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Divider(height: 1, thickness: 0.8, color: Color(0xFFE5E7EB)),
+                        ),
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAF0F7),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Icon(Icons.verified_outlined, size: 18, color: Color(0xFF0B2342)),
+                            ),
+                            const SizedBox(width: 12),
+                            const Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('Harga Grosir & Pengiriman', style: TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
+                                  Text('Tersedia tier grosir server & kurir lokal Malang', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF172033))),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
                   SizedBox(
                     width: double.infinity,
                     height: 48,
@@ -252,7 +327,7 @@ class ProfilPembeliPage extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
+            ))),
     );
   }
 }

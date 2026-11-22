@@ -390,11 +390,14 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
                   valueColor: AlwaysStoppedAnimation(Color(0xFF0B2342)),
                 ),
               Expanded(
-                child: RefreshIndicator(
-                  onRefresh: () => ref
-                      .read(productDetailProvider(widget.produk.id).notifier)
-                      .refresh(),
-                  child: SingleChildScrollView(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 860),
+                    child: RefreshIndicator(
+                      onRefresh: () => ref
+                          .read(productDetailProvider(widget.produk.id).notifier)
+                          .refresh(),
+                      child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.all(16),
                     child: Column(
@@ -402,21 +405,21 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
                       children: [
                         Container(
                           width: double.infinity,
-                          height: 230,
+                          height: 260,
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: const Color(0xFFF8FAFC),
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 1),
+                                color: const Color(0xFFE5E7EB), width: 0.8),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: Center(
                             child: ProdukImageWidget(
                               imageUrl: product.gambar,
                               width: double.infinity,
-                              height: 230,
+                              height: 260,
                               borderRadius: BorderRadius.circular(16),
-                              fit: BoxFit.cover,
+                              fit: BoxFit.contain,
                               heroTag: 'product-img-${product.id}',
                             ),
                           ),
@@ -631,7 +634,12 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
                   ),
                 ),
               ),
-              Container(
+            ),
+          ),
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: Container(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -816,10 +824,12 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
                   ),
                 ),
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ),
+        ],
+      );
+    },
+  ),
     );
   }
 }
