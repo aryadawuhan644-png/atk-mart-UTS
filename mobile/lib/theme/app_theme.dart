@@ -1,20 +1,29 @@
 import 'package:flutter/material.dart';
 
 abstract final class AppColors {
-  static const primary = Color(0xFF011C6B);
-  static const primaryDark = Color(0xFF00134D);
-  static const accent = Color(0xFF007F87);
-  static const accentWarm = Color(0xFFA85D00);
-  static const accentEarth = Color(0xFF955A0B);
-  static const background = Color(0xFFF5F8FF);
-  static const surface = Color(0xFFFFFFFF);
-  static const surfaceMuted = Color(0xFFEAF1FF);
-  static const textPrimary = Color(0xFF182B4D);
-  static const textSecondary = Color(0xFF536887);
-  static const border = Color(0xFFD8E3F5);
+  // ── Palet Utama ATK Mart (Design Spec 2025) ──────────────────────────────
+  static const primary = Color(0xFF0B2342);       // Navy — CTA, nav aktif, aksen
+  static const primarySoft = Color(0xFFEAF0F7);   // Navy muda — selected state
+  static const background = Color(0xFFF7F8FA);    // Latar halaman
+  static const surface = Color(0xFFFFFFFF);       // Card, dialog, input
+  static const textPrimary = Color(0xFF172033);   // Judul, nama produk, harga
+  static const textSecondary = Color(0xFF6B7280); // Deskripsi, metadata
+  static const border = Color(0xFFE5E7EB);        // Outline halus, pemisah
+
+  // ── Warna Semantik ────────────────────────────────────────────────────────
   static const success = Color(0xFF16754B);
-  static const warning = Color(0xFFA85D00);
-  static const danger = Color(0xFFB42318);
+  static const successSoft = Color(0xFFECFDF5);
+  static const warning = Color(0xFFB45309);
+  static const warningSoft = Color(0xFFFFFBEB);
+  static const danger = Color(0xFFB91C1C);
+  static const dangerSoft = Color(0xFFFEF2F2);
+
+  // ── Alias untuk backward-compat internal ─────────────────────────────────
+  static const primaryDark = Color(0xFF061829);
+  static const accent = primary;
+  static const accentWarm = warning;
+  static const accentEarth = Color(0xFF955A0B);
+  static const surfaceMuted = primarySoft;
 }
 
 abstract final class AppTheme {
@@ -55,7 +64,7 @@ abstract final class AppTheme {
       chipTheme: ChipThemeData(
         backgroundColor: AppColors.surfaceMuted,
         selectedColor: AppColors.primary,
-        secondarySelectedColor: AppColors.accent,
+        secondarySelectedColor: AppColors.primary,
         labelStyle: const TextStyle(color: AppColors.textPrimary),
         secondaryLabelStyle: const TextStyle(color: Colors.white),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -71,7 +80,7 @@ abstract final class AppTheme {
       ),
       textSelectionTheme: const TextSelectionThemeData(
         cursorColor: AppColors.primary,
-        selectionColor: Color(0x40011C6B),
+        selectionColor: Color(0x400B2342),
         selectionHandleColor: AppColors.primary,
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -97,6 +106,20 @@ abstract final class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
           ),
+        ),
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: AppColors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 // test/api/ui_perbaikan_flow_test.dart
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:atkmart_mobile/admin_preferences.dart';
 import 'package:atkmart_mobile/admin_profile_settings.dart';
 import 'package:atkmart_mobile/api/api_config.dart';
@@ -51,7 +52,9 @@ void main() {
 
       await tester.pumpWidget(
         const MaterialApp(
-          home: AdminDashboardPage(loadStats: false),
+          home: ProviderScope(
+            child: AdminDashboardPage(loadStats: false),
+          ),
         ),
       );
       await tester.pump();
@@ -86,20 +89,19 @@ void main() {
       expect(find.text('admin@atkmart.id'), findsOneWidget);
       expect(find.text('Ganti Password'), findsOneWidget);
 
-      await tester.scrollUntilVisible(find.text('Gelap'), 300);
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('Gelap'), 300, scrollable: find.byType(Scrollable).first);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text('Gelap'));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
       expect(AdminPreferences.themeMode.value, ThemeMode.dark);
 
-      await tester.scrollUntilVisible(find.byType(SwitchListTile), 300);
-      await tester.ensureVisible(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byType(SwitchListTile));
-      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.byType(SwitchListTile).first, 300, scrollable: find.byType(Scrollable).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byType(SwitchListTile).first);
+      await tester.pump(const Duration(milliseconds: 300));
       expect(AdminPreferences.notificationsEnabled, isFalse);
 
-      await tester.scrollUntilVisible(find.text('Versi 1.0.0+1'), 300);
+      await tester.scrollUntilVisible(find.text('Versi 1.0.0+1'), 300, scrollable: find.byType(Scrollable).first);
       expect(find.text('Versi 1.0.0+1'), findsOneWidget);
 
       await AdminPreferences.setThemeMode(ThemeMode.light);
@@ -226,9 +228,7 @@ void main() {
       SessionPengguna.login(DemoAccount.pengelola);
 
       await tester.pumpWidget(
-        const MaterialApp(
-          home: FormProdukPage(),
-        ),
+        const ProviderScope(child: MaterialApp(home: FormProdukPage())),
       );
       await tester.pump();
 

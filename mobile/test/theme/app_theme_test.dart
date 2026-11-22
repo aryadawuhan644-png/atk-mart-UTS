@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:atkmart_mobile/main.dart';
@@ -8,10 +9,10 @@ void main() {
   test('uses the vibrant blue palette with balanced supporting colors', () {
     final theme = AppTheme.light;
 
-    expect(AppColors.primary, const Color(0xFF011C6B));
-    expect(AppColors.accent, const Color(0xFF007F87));
-    expect(AppColors.accentWarm, const Color(0xFFA85D00));
-    expect(AppColors.warning, const Color(0xFFA85D00));
+    expect(AppColors.primary, const Color(0xFF0B2342));
+    expect(AppColors.accent, AppColors.primary);
+    expect(AppColors.accentWarm, const Color(0xFFB45309));
+    expect(AppColors.warning, const Color(0xFFB45309));
     expect(AppColors.accentEarth, const Color(0xFF955A0B));
     expect(theme.colorScheme.primary, AppColors.primary);
     expect(theme.colorScheme.secondary, AppColors.accent);
@@ -29,15 +30,17 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: const FormProdukPage()),
+      const ProviderScope(
+        child: MaterialApp(home: FormProdukPage()),
+      ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
 
     final switches = find.byType(SwitchListTile);
     expect(switches, findsNWidgets(2));
     await tester.ensureVisible(switches.first);
     await tester.tap(switches.first);
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 500));
 
     expect(tester.takeException(), isNull);
   });

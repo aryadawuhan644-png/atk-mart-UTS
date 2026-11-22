@@ -3,6 +3,55 @@
 $publicPath = getcwd();
 $uri = urldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?? '');
 
+// Fast-path untuk endpoint gambar produk /api/produk/{id}/gambar
+// Melayani gambar dalam 1ms langsung tanpa booting framework & tanpa memblokir thread tunggal PHP.
+if (preg_match('#^/api/produk/(\d+)/gambar$#', $uri, $matches)) {
+    $prodId = (string) $matches[1];
+    $baseDir = dirname($publicPath);
+    $jsonPath = $baseDir . '/storage/framework/product_images.json';
+    if (file_exists($jsonPath)) {
+        $imgMap = json_decode(file_get_contents($jsonPath), true);
+        if (is_array($imgMap) && isset($imgMap[$prodId])) {
+            $relPath = $imgMap[$prodId];
+            $fullPath = realpath($baseDir . '/storage/app/public/' . $relPath);
+            if ($fullPath && is_file($fullPath)) {
+                $origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
+                header("Access-Control-Allow-Origin: {$origin}");
+                header('Access-Control-Allow-Methods: GET, OPTIONS');
+                header('Access-Control-Allow-Headers: *');
+                header('Vary: Origin');
+
+                $mtime = filemtime($fullPath);
+                $size = filesize($fullPath);
+                $etag = sprintf('"%x-%x"', $mtime, $size);
+                header("ETag: {$etag}");
+                header('Cache-Control: public, max-age=86400, must-revalidate');
+
+                $ifNoneMatch = $_SERVER['HTTP_IF_NONE_MATCH'] ?? '';
+                if ($ifNoneMatch && trim($ifNoneMatch, '"') === trim($etag, '"')) {
+                    http_response_code(304);
+                    exit;
+                }
+
+                $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION));
+                $mime = match($ext) {
+                    'jpg', 'jpeg' => 'image/jpeg',
+                    'png' => 'image/png',
+                    'webp' => 'image/webp',
+                    'gif' => 'image/gif',
+                    default => mime_content_type($fullPath) ?: 'application/octet-stream',
+                };
+                header("Content-Type: {$mime}");
+                header("Content-Length: {$size}");
+                if (($_SERVER['REQUEST_METHOD'] ?? 'GET') !== 'HEAD') {
+                    readfile($fullPath);
+                }
+                exit;
+            }
+        }
+    }
+}
+
 if ($uri !== '/' && file_exists($publicPath.$uri)) {
     if (str_starts_with($uri, '/storage/')) {
         $storagePath = realpath($publicPath.'/storage');

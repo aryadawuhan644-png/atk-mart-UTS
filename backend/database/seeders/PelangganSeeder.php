@@ -16,5 +16,9 @@ class PelangganSeeder extends Seeder
             ['id' => 1],
             ['nama' => 'Pelanggan Demo ATK Mart']
         );
+        Pelanggan::updateOrCreate(
+            ['id' => 2],
+            ['nama' => 'Pembeli 2 ATK Mart']
+        );
     }
 }

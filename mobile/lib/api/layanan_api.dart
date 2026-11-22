@@ -154,17 +154,33 @@ class LayananApi {
   /// Injeksi mock client untuk keperluan automated testing.
   static void setMockClient(http.Client? client) {
     _mockClient = client;
+    _inFlightRequests.clear();
   }
 
   static http.Client? get mockClient => _mockClient;
 
   final http.Client _client;
   static const Duration _timeout = Duration(seconds: 15);
+  static final Map<String, Future<dynamic>> _inFlightRequests = {};
 
   http.Client get client => _client;
 
   LayananApi({http.Client? client})
     : _client = client ?? _mockClient ?? http.Client();
+
+  /// Menyatukan request identik yang sedang berjalan (in-flight request deduplication).
+  /// Mencegah network roundtrip ganda saat beberapa widget/provider memanggil endpoint yang sama bersamaan.
+  Future<T> _deduplicatedRequest<T>(String key, Future<T> Function() execute) {
+    final clientKey = '${identityHashCode(_client)}:$key';
+    if (_inFlightRequests.containsKey(clientKey)) {
+      return _inFlightRequests[clientKey]! as Future<T>;
+    }
+    final future = execute().whenComplete(() {
+      _inFlightRequests.remove(clientKey);
+    });
+    _inFlightRequests[clientKey] = future;
+    return future;
+  }
 
   // --- Helpers ---------------------------------------------------------------
 
@@ -254,10 +270,15 @@ class LayananApi {
   // 1. GET /produk
   // Response: data is List of formatProduk objects.
   // ---------------------------------------------------------------------------
-  Future<List<Product>> fetchProduk({String? cari, String? kategori}) async {
+  Future<List<Product>> fetchProduk({
+    String? cari,
+    String? kategori,
+    int? perPage = 500,
+  }) async {
     final query = <String, String>{};
     if (cari != null && cari.isNotEmpty) query['cari'] = cari;
     if (kategori != null && kategori.isNotEmpty) query['kategori'] = kategori;
+    if (perPage != null) query['per_page'] = '$perPage';
 
     return _request(
       () => _client.get(
@@ -493,9 +514,12 @@ class LayananApi {
   // Without query: data = {kurir:[], wilayah:[], tarif:[]}
   // With ?wilayah_id=X: data = {wilayah:{...}, kurir:[{kurir_id,nama,deskripsi,tarif}]}
   // ---------------------------------------------------------------------------
-  Future<KurirData> fetchKurir() => _request(
-    () => _client.get(_uri('/kurir'), headers: ApiConfig.defaultHeaders()),
-    (data) => KurirData.fromJson(data as Map<String, dynamic>),
+  Future<KurirData> fetchKurir() => _deduplicatedRequest(
+    'GET:/kurir',
+    () => _request(
+      () => _client.get(_uri('/kurir'), headers: ApiConfig.defaultHeaders()),
+      (data) => KurirData.fromJson(data as Map<String, dynamic>),
+    ),
   );
 
   Future<KurirByWilayahData> fetchKurirByWilayah(int wilayahId) => _request(
@@ -523,9 +547,23 @@ class LayananApi {
       query['item_ids'] = itemIds.join(',');
     }
 
+    if (query.isEmpty) {
+      final token = ApiConfig.staticToken;
+      return _deduplicatedRequest(
+        'GET:/keranjang:$token',
+        () => _request(
+          () => _client.get(
+            _uri('/keranjang'),
+            headers: ApiConfig.defaultHeaders(),
+          ),
+          (data) => KeranjangData.fromJson(data as Map<String, dynamic>),
+        ),
+      );
+    }
+
     return _request(
       () => _client.get(
-        _uri('/keranjang', query.isNotEmpty ? query : null),
+        _uri('/keranjang', query),
         headers: ApiConfig.defaultHeaders(),
       ),
       (data) => KeranjangData.fromJson(data as Map<String, dynamic>),
@@ -535,29 +573,31 @@ class LayananApi {
   // ---------------------------------------------------------------------------
   // 8. POST /keranjang (pembeli only)
   // payload: {produk_id, jumlah}
+  // Mengembalikan data keranjang terbaru hasil kalkulasi server (menghemat roundtrip tambahan).
   // ---------------------------------------------------------------------------
-  Future<void> addKeranjang({required int produkId, required int jumlah}) =>
-      _request<void>(
+  Future<KeranjangData?> addKeranjang({required int produkId, required int jumlah}) =>
+      _request<KeranjangData?>(
         () => _client.post(
           _uri('/keranjang'),
           headers: ApiConfig.defaultHeaders(),
           body: jsonEncode({'produk_id': produkId, 'jumlah': jumlah}),
         ),
-        (_) {},
+        (data) => data is Map<String, dynamic> ? KeranjangData.fromJson(data) : null,
       );
 
   // ---------------------------------------------------------------------------
   // 9. PUT /keranjang/{id} (pembeli only)
   // payload: {jumlah}
+  // Mengembalikan data keranjang terbaru hasil kalkulasi server (menghemat roundtrip tambahan).
   // ---------------------------------------------------------------------------
-  Future<void> updateKeranjang({required int id, required int jumlah}) =>
-      _request<void>(
+  Future<KeranjangData?> updateKeranjang({required int id, required int jumlah}) =>
+      _request<KeranjangData?>(
         () => _client.put(
           _uri('/keranjang/$id'),
           headers: ApiConfig.defaultHeaders(),
           body: jsonEncode({'jumlah': jumlah}),
         ),
-        (_) {},
+        (data) => data is Map<String, dynamic> ? KeranjangData.fromJson(data) : null,
       );
 
   // ---------------------------------------------------------------------------
@@ -597,12 +637,18 @@ class LayananApi {
   // 12. GET /pesanan
   // Response: data is List of formatPesananSummary objects.
   // ---------------------------------------------------------------------------
-  Future<List<Order>> fetchPesanan() => _request(
-    () => _client.get(_uri('/pesanan'), headers: ApiConfig.defaultHeaders()),
-    (data) => (data as List)
-        .map((e) => Order.fromJson(e as Map<String, dynamic>))
-        .toList(),
-  );
+  Future<List<Order>> fetchPesanan() {
+    final token = ApiConfig.staticToken;
+    return _deduplicatedRequest(
+      'GET:/pesanan:$token',
+      () => _request(
+        () => _client.get(_uri('/pesanan'), headers: ApiConfig.defaultHeaders()),
+        (data) => (data as List)
+            .map((e) => Order.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      ),
+    );
+  }
 
   /// 12b. GET /pesanan (pengelola - melihat seluruh pesanan pelanggan)
   Future<List<Order>> fetchPesananPengelola() => _request(

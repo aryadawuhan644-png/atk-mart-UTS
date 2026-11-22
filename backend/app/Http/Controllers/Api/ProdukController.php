@@ -122,7 +122,15 @@ class ProdukController extends Controller
      * Endpoint Publik: GET /api/produk/{id}/gambar
      * Mengembalikan file gambar fisik produk melalui API publik dengan header CORS dan Content-Type yang sesuai.
      */
-    public function gambar(int $id)
+    public static function syncProductImagesCache(): void
+    {
+        try {
+            $map = Produk::whereNotNull('gambar')->pluck('gambar', 'id')->toArray();
+            @file_put_contents(storage_path('framework/product_images.json'), json_encode($map));
+        } catch (\Throwable $e) {}
+    }
+
+    public function gambar(Request $request, int $id)
     {
         $produk = Produk::find($id);
 
@@ -146,10 +154,22 @@ class ProdukController extends Controller
 
         $fullPath = Storage::disk('public')->path($produk->gambar);
         $mimeType = Storage::disk('public')->mimeType($produk->gambar) ?: 'image/jpeg';
+        $etag = sprintf('%x-%x', filemtime($fullPath), filesize($fullPath));
+
+        $ifNoneMatch = $request->header('If-None-Match');
+        if ($ifNoneMatch && trim($ifNoneMatch, '"') === $etag) {
+            return response('', 304, [
+                'Cache-Control' => 'public, max-age=86400, must-revalidate',
+                'ETag' => '"' . $etag . '"',
+            ]);
+        }
+
+        self::syncProductImagesCache();
 
         return response()->file($fullPath, [
             'Content-Type' => $mimeType,
-            'Cache-Control' => 'public, max-age=86400',
+            'Cache-Control' => 'public, max-age=86400, must-revalidate',
+            'ETag' => '"' . $etag . '"',
         ]);
     }
 
@@ -209,6 +229,8 @@ class ProdukController extends Controller
 
             return $created->fresh('hargaGrosir');
         });
+
+        self::syncProductImagesCache();
 
         return response()->json([
             'status' => 'sukses',
@@ -298,6 +320,8 @@ class ProdukController extends Controller
             Storage::disk('public')->delete($gambarLama);
         }
 
+        self::syncProductImagesCache();
+
         return response()->json([
             'status' => 'sukses',
             'code' => '200',
@@ -348,6 +372,8 @@ class ProdukController extends Controller
             Storage::disk('public')->delete($gambar);
         }
 
+        self::syncProductImagesCache();
+
         return response()->json([
             'status' => 'sukses',
             'code' => '200',
@@ -383,6 +409,8 @@ class ProdukController extends Controller
             $produk->gambar = null;
             $produk->save();
         }
+
+        self::syncProductImagesCache();
 
         return response()->json([
             'status' => 'sukses',
