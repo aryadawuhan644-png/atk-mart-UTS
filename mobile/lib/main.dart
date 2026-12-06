@@ -1,4 +1,4 @@
-﻿// lib/main.dart
+// lib/main.dart
 // Entry point for ATK Mart mobile app.
 
 import 'package:flutter/material.dart';
@@ -7,11 +7,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'admin_preferences.dart';
 import 'api/api_config.dart';
+import 'providers/auth_provider.dart';
 import 'api/layanan_api.dart';
 import 'core/motion.dart';
 import 'pages/admin/dashboard_page.dart';
 import 'pages/buyer/buyer_shell_page.dart';
-import 'pages/login/login_demo_page.dart';
 import 'theme/app_theme.dart';
 
 // Re-exports untuk kompatibilitas test dan import eksternal
@@ -219,14 +219,14 @@ class AtkMartApp extends StatelessWidget {
 // ---------------------------------------------------------------------------
 // Splash Screen — ditampilkan saat aplikasi pertama kali dibuka
 // ---------------------------------------------------------------------------
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   late final Animation<double> _fadeAnim;
@@ -250,18 +250,23 @@ class _SplashScreenState extends State<SplashScreen>
       CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack),
     );
     _ctrl.forward();
-    _navigate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _navigate();
+    });
   }
 
   Future<void> _navigate() async {
-    // Tunggu animasi dan persiapan minimal (ApiConfig sudah selesai di main())
-    await Future.delayed(const Duration(milliseconds: 1100));
+    await Future.wait([
+      ref.read(authProvider.notifier).checkSession(),
+      Future.delayed(const Duration(milliseconds: 1100)),
+    ]);
     if (!mounted) return;
-    final Widget dest = SessionPengguna.isLoggedIn
-        ? (SessionPengguna.isPengelola
+    final authState = ref.read(authProvider);
+    final Widget dest = authState.isAuthenticated
+        ? (authState.isPengelola
               ? const AdminDashboardPage()
               : const PembeliShellPage())
-        : const LoginDemoPage();
+        : const PembeliShellPage();
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(

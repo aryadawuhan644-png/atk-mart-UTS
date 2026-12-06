@@ -1,10 +1,15 @@
 <?php
 
+use App\Http\Controllers\Api\AlamatController;
+use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CheckoutController;
 use App\Http\Controllers\Api\KeranjangController;
 use App\Http\Controllers\Api\KurirController;
+use App\Http\Controllers\Api\OngkirController;
+use App\Http\Controllers\Api\PembayaranController;
 use App\Http\Controllers\Api\PesananController;
 use App\Http\Controllers\Api\ProdukController;
+use App\Http\Controllers\Api\WilayahController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -13,13 +18,31 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-// Endpoint Publik: Katalog dan Kurir
+// Endpoint Publik: Autentikasi, Katalog, dan Kurir
+Route::post('/register', [AuthController::class, 'register']);
+Route::post('/login', [AuthController::class, 'login']);
 Route::get('/produk', [ProdukController::class, 'index']);
 Route::get('/produk/{id}/gambar', [ProdukController::class, 'gambar']);
 Route::get('/produk/{id}', [ProdukController::class, 'show']);
 Route::get('/kurir', [KurirController::class, 'index']);
+Route::get('/wilayah/malang/kecamatan', [WilayahController::class, 'kecamatanMalang']);
+Route::get('/wilayah/malang/kelurahan', [WilayahController::class, 'kelurahanMalang']);
+Route::get('/ongkir/destination', [OngkirController::class, 'searchDestination']);
 
-// Endpoint dengan Autentikasi Token Statis
+// Endpoint Autentikasi Sanctum (Profil, Alamat, & Logout)
+Route::middleware(['auth:sanctum'])->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/me', [AuthController::class, 'me']);
+
+    Route::get('/alamat', [AlamatController::class, 'index']);
+    Route::post('/alamat', [AlamatController::class, 'store']);
+    Route::put('/alamat/{id}', [AlamatController::class, 'update']);
+    Route::delete('/alamat/{id}', [AlamatController::class, 'destroy']);
+    Route::patch('/alamat/{id}/default', [AlamatController::class, 'setDefault']);
+    Route::post('/ongkir/calculate', [OngkirController::class, 'calculate']);
+});
+
+// Endpoint dengan Autentikasi (Sanctum + Fallback Token Statis)
 Route::middleware(['auth.statis'])->group(function () {
     // Pengelola: Kelola Produk CRUD
     Route::middleware(['role:pengelola'])->group(function () {
@@ -41,5 +64,26 @@ Route::middleware(['auth.statis'])->group(function () {
     // Pesanan: Riwayat, Rincian, dan Pembaruan Status (Pembeli & Pengelola)
     Route::get('/pesanan', [PesananController::class, 'index']);
     Route::get('/pesanan/{id}', [PesananController::class, 'show']);
+    Route::post('/pesanan/{id}/batal', [PesananController::class, 'cancel']);
     Route::patch('/pesanan/{id}/status', [PesananController::class, 'updateStatus']);
+
+    // Pembayaran (Pembeli & Pengelola)
+    Route::get('/pembayaran/rekening', [PembayaranController::class, 'rekening']);
+    Route::get('/pesanan/{pesananId}/pembayaran', [PembayaranController::class, 'show']);
+    Route::post('/pesanan/{pesananId}/pembayaran/upload-bukti', [PembayaranController::class, 'uploadBukti']);
+    Route::post('/pesanan/{pesananId}/pembayaran/konfirmasi', [PembayaranController::class, 'konfirmasi']);
+    Route::post('/pesanan/{pesananId}/pembayaran/qris', [PembayaranController::class, 'createQris']);
+    Route::post('/pesanan/{pesananId}/pembayaran/va', [PembayaranController::class, 'createVa']);
+    Route::post('/pesanan/{pesananId}/pembayaran/sync', [PembayaranController::class, 'syncStatus']);
+    Route::post('/pesanan/{pesananId}/refund', [PembayaranController::class, 'ajukanRefund']);
+    Route::get('/pembayaran/{id}/bukti', [PembayaranController::class, 'downloadBukti']);
+
+    // Manajemen Pembayaran (Pengelola)
+    Route::get('/admin/pembayaran', [PembayaranController::class, 'adminIndex']);
+    Route::post('/admin/pembayaran/{id}/verifikasi', [PembayaranController::class, 'verifikasi']);
+    Route::post('/admin/pembayaran/{id}/pulihkan', [PembayaranController::class, 'pulihkan']);
+    Route::patch('/admin/pembayaran/{id}/cod-status', [PembayaranController::class, 'updateCodStatus']);
 });
+
+// Webhook Pembayaran QRIS (Publik, diverifikasi dengan signature)
+Route::post('/webhooks/qris', [PembayaranController::class, 'webhookQris']);

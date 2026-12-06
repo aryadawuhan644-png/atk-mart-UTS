@@ -1,32 +1,67 @@
 <?php
 
-use App\Http\Controllers\AccountController;
+use App\Http\Controllers\Web\AdminAuthController;
+use App\Http\Controllers\Web\AdminDashboardController;
+use App\Http\Controllers\Web\AdminOrderController;
+use App\Http\Controllers\Web\AdminProdukController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', [AccountController::class, 'onboarding'])->name('onboarding');
-
-Route::middleware('guest')->group(function () {
-    Route::get('/auth', [AccountController::class, 'showAuth'])->name('auth');
-    Route::post('/login', [AccountController::class, 'login'])->name('login');
-    Route::post('/register', [AccountController::class, 'register'])->middleware('throttle:5,1')->name('register');
+Route::get('/', function () {
+    $user = \Illuminate\Support\Facades\Auth::guard('web')->user();
+    if ($user && ($user->role ?? '') === 'pengelola') {
+        return redirect()->route('admin.dashboard');
+    }
+    return redirect()->route('login');
 });
 
-Route::middleware('auth')->group(function () {
-    Route::middleware('account.type:admin')->group(function () {
-        Route::get('/admin', [AccountController::class, 'adminDashboard'])->name('admin.dashboard');
-        Route::post('/admin/products', [AccountController::class, 'storeProduct'])->name('admin.products.store');
-        Route::put('/admin/products/{product}', [AccountController::class, 'updateProduct'])->name('admin.products.update');
-        Route::delete('/admin/products/{product}', [AccountController::class, 'deleteProduct'])->name('admin.products.destroy');
-    });
+Route::get('/login', [AdminAuthController::class, 'showLogin'])->name('login');
+Route::post('/login', [AdminAuthController::class, 'login'])->name('login.attempt');
 
-    Route::middleware('account.type:buyer_1,buyer_2')->group(function () {
-        Route::get('/profile/setup', [AccountController::class, 'profileSetup'])->name('profile.setup');
-        Route::post('/profile', [AccountController::class, 'updateProfile'])->name('profile.update');
-        Route::get('/home', [AccountController::class, 'home'])->name('home');
-        Route::post('/cart/{product}', [AccountController::class, 'addCartItem'])->name('cart.store');
-        Route::put('/cart/{item}', [AccountController::class, 'updateCartItem'])->name('cart.update');
-        Route::delete('/cart/{item}', [AccountController::class, 'removeCartItem'])->name('cart.destroy');
-    });
+Route::post('/logout', [AdminAuthController::class, 'logout'])
+    ->middleware('auth')
+    ->name('logout');
 
-    Route::post('/logout', [AccountController::class, 'logout'])->name('logout');
-});
+Route::middleware(['auth', 'pengelola.web'])
+    ->prefix('admin')
+    ->name('admin.')
+    ->group(function () {
+        Route::get('/dashboard', [AdminDashboardController::class, 'index'])->name('dashboard');
+
+        // Produk & Kategori
+        Route::get('/produk', [AdminProdukController::class, 'index'])->name('produk.index');
+        Route::post('/produk', [AdminProdukController::class, 'store'])->name('produk.store');
+        Route::put('/produk/{id}', [AdminProdukController::class, 'update'])->name('produk.update');
+        Route::delete('/produk/{id}', [AdminProdukController::class, 'destroy'])->name('produk.destroy');
+        Route::get('/kategori', [AdminProdukController::class, 'kategori'])->name('kategori.index');
+
+        // Persediaan / Stok
+        Route::get('/stok', [AdminProdukController::class, 'stok'])->name('stok.index');
+        Route::post('/stok/{id}/adjust', [AdminProdukController::class, 'adjustStok'])->name('stok.adjust');
+
+        // Pesanan
+        Route::get('/pesanan', [AdminOrderController::class, 'pesanan'])->name('pesanan.index');
+        Route::get('/pesanan/{id}', [AdminOrderController::class, 'detailPesanan'])->name('pesanan.show');
+        Route::patch('/pesanan/{id}/status', [AdminOrderController::class, 'updateStatusPesanan'])->name('pesanan.status');
+
+        // Pembayaran (COD konfirmasi & pemulihan; QRIS/VA otomatis via webhook Midtrans)
+        Route::get('/pembayaran', [AdminOrderController::class, 'pembayaran'])->name('pembayaran.index');
+        Route::patch('/pembayaran/{id}/cod', [AdminOrderController::class, 'konfirmasiCod'])->name('pembayaran.cod');
+        Route::post('/pembayaran/{id}/pulihkan', [AdminOrderController::class, 'pulihkanPembayaran'])->name('pembayaran.pulihkan');
+
+        // Pengiriman
+        Route::get('/pengiriman', [AdminOrderController::class, 'pengiriman'])->name('pengiriman.index');
+
+        // Pengembalian Dana (Refund Manual)
+        Route::get('/refund', [AdminOrderController::class, 'refunds'])->name('refund.index');
+        Route::post('/refund/{id}/proses', [AdminOrderController::class, 'prosesRefund'])->name('refund.proses');
+        Route::post('/refund/{id}/tolak', [AdminOrderController::class, 'tolakRefund'])->name('refund.tolak');
+        Route::post('/refund/{id}/selesai', [AdminOrderController::class, 'selesaikanRefund'])->name('refund.selesai');
+
+        // Laporan & Ekspor CSV
+        Route::get('/laporan', [AdminDashboardController::class, 'laporan'])->name('laporan');
+        Route::get('/laporan/export', [AdminDashboardController::class, 'exportLaporanCsv'])->name('laporan.export');
+
+        // Profil Pengelola
+        Route::get('/profil', [AdminDashboardController::class, 'profil'])->name('profil');
+        Route::put('/profil', [AdminDashboardController::class, 'updateProfil'])->name('profil.update');
+    });

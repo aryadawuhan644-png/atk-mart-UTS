@@ -21,13 +21,19 @@ class PesananController extends Controller
             'id' => (int) $pesanan->id,
             'nomor_pesanan' => (string) $pesanan->nomor_pesanan,
             'status' => (string) $pesanan->status,
+            'status_pembayaran' => (string) ($pesanan->status_pembayaran ?? 'belum_dibayar'),
+            'status_refund' => $pesanan->pembayaran?->status_refund,
             'subtotal' => (int) $pesanan->subtotal,
             'ongkos_kirim' => (int) $pesanan->ongkos_kirim,
             'total' => (int) $pesanan->total,
             'nama_penerima' => (string) $pesanan->nama_penerima,
             'kurir' => $pesanan->kurir ? (string) $pesanan->kurir->nama : null,
             'wilayah' => $pesanan->wilayah ? (string) $pesanan->wilayah->nama : null,
-            'metode_pembayaran' => $pesanan->metodePembayaran ? (string) $pesanan->metodePembayaran->nama : null,
+            'metode_pembayaran' => $pesanan->metodePembayaran
+                ? (in_array($pesanan->metodePembayaran->kode, ['transfer_manual', 'va'], true)
+                    ? 'Virtual Account'
+                    : (string) $pesanan->metodePembayaran->nama)
+                : null,
             'jumlah_item' => (int) $pesanan->detail->sum('jumlah'),
             'created_at' => $pesanan->created_at ? $pesanan->created_at->format('Y-m-d H:i:s') : null,
         ];
@@ -42,6 +48,8 @@ class PesananController extends Controller
             'id' => (int) $pesanan->id,
             'nomor_pesanan' => (string) $pesanan->nomor_pesanan,
             'status' => (string) $pesanan->status,
+            'status_pembayaran' => (string) ($pesanan->status_pembayaran ?? 'belum_dibayar'),
+            'status_refund' => $pesanan->pembayaran?->status_refund,
             'nama_penerima' => (string) $pesanan->nama_penerima,
             'alamat' => (string) $pesanan->alamat,
             'kota' => (string) $pesanan->kota,
@@ -57,11 +65,15 @@ class PesananController extends Controller
             'metode_pembayaran' => $pesanan->metodePembayaran ? [
                 'id' => (int) $pesanan->metodePembayaran->id,
                 'kode' => (string) $pesanan->metodePembayaran->kode,
-                'nama' => (string) $pesanan->metodePembayaran->nama,
+                'nama' => in_array($pesanan->metodePembayaran->kode, ['transfer_manual', 'va'], true)
+                    ? 'Virtual Account'
+                    : (string) $pesanan->metodePembayaran->nama,
             ] : null,
             'subtotal' => (int) $pesanan->subtotal,
             'ongkos_kirim' => (int) $pesanan->ongkos_kirim,
             'total' => (int) $pesanan->total,
+            'diterima_at' => $pesanan->status === 'selesai' ? $pesanan->updated_at?->toIso8601String() : null,
+            'admin_whatsapp' => config('payment.admin_whatsapp', ''),
             'created_at' => $pesanan->created_at ? $pesanan->created_at->format('Y-m-d H:i:s') : null,
             'items' => $pesanan->detail->map(function ($d) {
                 return [
@@ -310,5 +322,85 @@ class PesananController extends Controller
                 'status_baru' => (string) $statusBaru,
             ],
         ], 200);
+    }
+
+    /**
+     * Pembeli membatalkan pesanan yang belum dibayar.
+     */
+    public function cancel(Request $request, int $id): JsonResponse
+    {
+        $pelangganId = (int) $request->attributes->get('pelanggan_id', 0);
+
+        return DB::transaction(function () use ($id, $pelangganId) {
+            $pesanan = Pesanan::with(['detail', 'pembayaran'])->where('id', $id)->lockForUpdate()->first();
+            if (!$pesanan) {
+                return response()->json(['status' => 'gagal', 'message' => 'Pesanan tidak ditemukan.'], 404);
+            }
+
+            if ((int) $pesanan->pelanggan_id !== $pelangganId) {
+                return response()->json(['status' => 'gagal', 'message' => 'Anda tidak memiliki akses ke pesanan ini.'], 403);
+            }
+
+            if ($pesanan->status === 'dibatalkan') {
+                return response()->json(['status' => 'gagal', 'message' => 'Pesanan sudah dibatalkan sebelumnya.'], 422);
+            }
+
+            if ($pesanan->status_pembayaran === 'dibayar' || in_array($pesanan->status, ['diproses', 'dikirim', 'selesai'], true)) {
+                return response()->json(['status' => 'gagal', 'message' => 'Pesanan yang sudah dibayar atau diproses tidak dapat dibatalkan.'], 422);
+            }
+
+            foreach ($pesanan->detail as $detail) {
+                if ($detail->produk_id && !$detail->menunggu_stok) {
+                    Produk::where('id', $detail->produk_id)->lockForUpdate()->increment('stok', (int) $detail->jumlah);
+                }
+            }
+
+            $statusLama = $pesanan->status;
+            $pesanan->update([
+                'status' => 'dibatalkan',
+                'status_pembayaran' => 'gagal',
+            ]);
+
+            if ($pesanan->pembayaran) {
+                if (!empty($pesanan->pembayaran->referensi_transaksi)) {
+                    try {
+                        $gateway = app(\App\Services\Payment\QrisGatewayInterface::class);
+                        $cancelled = $gateway->cancelTransaction($pesanan->pembayaran->referensi_transaksi);
+                        if (!$cancelled) {
+                            $mtStatus = $gateway->getTransactionStatus($pesanan->pembayaran->referensi_transaksi);
+                            $txState = strtolower((string) ($mtStatus['transaction_status'] ?? ''));
+                            if (in_array($txState, ['settlement', 'capture'], true)) {
+                                $pesanan->pembayaran->update(['status' => 'dibayar', 'paid_at' => now()]);
+                                $pesanan->update(['status_pembayaran' => 'dibayar']);
+                                return response()->json([
+                                    'status' => 'gagal',
+                                    'message' => 'Pembayaran sudah diterima oleh Midtrans. Pesanan tidak dapat dibatalkan.',
+                                ], 422);
+                            }
+                        }
+                    } catch (\Throwable) {
+                        // Tetap lanjutkan pembatalan lokal jika transaksi Midtrans belum dibuat / sudah kedaluwarsa
+                    }
+                }
+                $pesanan->pembayaran->update([
+                    'status' => 'gagal',
+                    'terkunci' => true,
+                ]);
+            }
+
+            RiwayatStatusPesanan::create([
+                'pesanan_id' => $pesanan->id,
+                'status_lama' => $statusLama,
+                'status_baru' => 'dibatalkan',
+                'aktor' => 'pembeli',
+                'catatan' => 'Pesanan dibatalkan oleh pembeli sebelum pembayaran.',
+            ]);
+
+            return response()->json([
+                'status' => 'sukses',
+                'message' => 'Pesanan berhasil dibatalkan.',
+                'data' => self::formatPesananDetail($pesanan->fresh(['kurir', 'wilayah', 'metodePembayaran', 'detail', 'riwayatStatus'])),
+            ]);
+        });
     }
 }

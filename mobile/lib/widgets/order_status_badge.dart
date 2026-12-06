@@ -77,3 +77,48 @@ Widget buildOrderStatusBadge(String status) {
     ),
   );
 }
+
+
+Widget buildPaymentStatusBadge(String? statusPembayaran) {
+  final s = (statusPembayaran ?? 'belum_dibayar').toLowerCase();
+  final Color color;
+  final String label;
+  switch (s) {
+    case 'dibayar':
+      color = const Color(0xFF16A34A);
+      label = 'DIBAYAR';
+      break;
+    case 'direfund':
+      color = const Color(0xFF0D9488);
+      label = 'REFUND BERHASIL';
+      break;
+    case 'menunggu_konfirmasi':
+      color = const Color(0xFFD97706);
+      label = 'MENUNGGU KONFIRMASI';
+      break;
+    case 'gagal':
+    case 'ditolak':
+    case 'kedaluwarsa':
+      color = const Color(0xFFDC2626);
+      label = s.toUpperCase();
+      break;
+    default:
+      color = const Color(0xFF2563EB);
+      label = 'MENUNGGU PEMBAYARAN';
+  }
+  return Container(
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(
+      'Bayar: $label',
+      style: TextStyle(
+        color: color,
+        fontSize: 10,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
+}

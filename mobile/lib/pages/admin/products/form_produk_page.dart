@@ -28,6 +28,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
   late final TextEditingController _namaCtrl;
   late final TextEditingController _hargaCtrl;
   late final TextEditingController _stokCtrl;
+  late final TextEditingController _beratCtrl;
   late final TextEditingController _deskripsiCtrl;
   late final TextEditingController _estimasiCtrl;
 
@@ -146,6 +147,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
     _namaCtrl = TextEditingController(text: p?.nama ?? '');
     _hargaCtrl = TextEditingController(text: p != null ? '${p.harga}' : '');
     _stokCtrl = TextEditingController(text: p != null ? '${p.stok}' : '');
+    _beratCtrl = TextEditingController(text: p?.berat != null ? '${p!.berat}' : '');
     _deskripsiCtrl = TextEditingController(text: p?.deskripsi ?? '');
     _estimasiCtrl = TextEditingController(text: p?.estimasiTersedia ?? '');
 
@@ -167,6 +169,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
     _namaCtrl.dispose();
     _hargaCtrl.dispose();
     _stokCtrl.dispose();
+    _beratCtrl.dispose();
     _deskripsiCtrl.dispose();
     _estimasiCtrl.dispose();
     for (final t in _grosirTiers) {
@@ -228,6 +231,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
       'harga': int.parse(_hargaCtrl.text.trim()),
       'kategori': _selectedKategori,
       'stok': int.parse(_stokCtrl.text.trim()),
+      if (_beratCtrl.text.trim().isNotEmpty) 'berat': int.parse(_beratCtrl.text.trim()),
       'tersedia': _tersedia,
       'deskripsi': _deskripsiCtrl.text.trim().isEmpty ? null : _deskripsiCtrl.text.trim(),
       'pre_order': _preOrder,

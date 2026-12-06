@@ -1,6 +1,11 @@
 // lib/pages/buyer/orders/rincian_pesanan_page.dart
 // ignore_for_file: use_build_context_synchronously
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import '../../../api/api_config.dart';
+import '../../../api/token_storage.dart';
+import '../../pembayaran_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/models/order.dart';
 import '../../../main.dart' show formatAppErrorMessage;
@@ -152,225 +157,6 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
     );
   }
 
-  void _tampilkanSimulasiAtm(Order order) {
-    final vaNumber = '8806${order.id.toString().padLeft(6, '0')}';
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (ctx) => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: Colors.grey.shade300,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF0B2342).withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const Icon(
-                    Icons.account_balance,
-                    color: Color(0xFF0B2342),
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Bank ATK Mart Virtual Account',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                    ),
-                    Text(
-                      'Simulasi Pembayaran ATM & Internet Banking',
-                      style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF8F9FA),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFFE5E7EB)),
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Nomor Virtual Account',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                      ),
-                      SelectableText(
-                        vaNumber,
-                        style: const TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0B2342),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const Divider(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const Text(
-                        'Total Tagihan',
-                        style: TextStyle(fontSize: 12, color: Color(0xFF6B7280)),
-                      ),
-                      Text(
-                        _formatRupiah(order.total),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF172033),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            const Text(
-              'Petunjuk Pembayaran ATM Bank ATK Mart:',
-              style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 8),
-            _buildAtmStep('1', 'Masukkan kartu ATM dan 6 digit PIN Bank ATK Mart Anda.'),
-            _buildAtmStep('2', 'Pilih menu Pembayaran / Transfer > Virtual Account.'),
-            _buildAtmStep('3', 'Masukkan nomor Virtual Account: $vaNumber.'),
-            _buildAtmStep('4', 'Periksa nominal tagihan ${_formatRupiah(order.total)} dan tekan Benar.'),
-            _buildAtmStep('5', 'Simpan struk transaksi ATM sebagai bukti pembayaran.'),
-            const SizedBox(height: 20),
-            SizedBox(
-              width: double.infinity,
-              height: 48,
-              child: ElevatedButton.icon(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF16754B),
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.check_circle_outline),
-                label: const Text(
-                  'Konfirmasi Pembayaran Selesai',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                ),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  _laporkanSudahBayar(order);
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAtmStep(String number, String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
-            decoration: const BoxDecoration(
-              color: Color(0xFFEAF0FF),
-              shape: BoxShape.circle,
-            ),
-            child: Text(
-              number,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF0B2342),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(fontSize: 12, color: Color(0xFF172033)),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _laporkanSudahBayar(Order order) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Konfirmasi Pembayaran'),
-        content: Text(
-          'Apakah Anda sudah melakukan transfer sebesar ${_formatRupiah(order.total)} untuk pesanan "${order.nomorPesanan}"?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Belum'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF0B2342),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Ya, Sudah Bayar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true || !mounted) return;
-
-    await _performStatusUpdate(
-      status: 'menunggu_konfirmasi',
-      catatan: 'Pembeli mengonfirmasi pembayaran telah ditransfer',
-      successSnackBar: const SnackBar(
-        content: Text(
-          'Konfirmasi pembayaran berhasil dikirim! Menunggu verifikasi dari pengelola toko.',
-        ),
-        backgroundColor: Color(0xFF2E9E5B),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  }
-
   Widget _buildSectionCard({
     required String title,
     required IconData icon,
@@ -485,7 +271,17 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                             'Status Pesanan',
                             style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
                           ),
-                          buildOrderStatusBadge(order.status),
+                          Flexible(
+                            child: Wrap(
+                              spacing: 6,
+                              runSpacing: 4,
+                              alignment: WrapAlignment.end,
+                              children: [
+                                buildPaymentStatusBadge(order.statusPembayaran),
+                                buildOrderStatusBadge(order.status),
+                              ],
+                            ),
+                          ),
                         ],
                       ),
                       const SizedBox(height: 10),
@@ -606,7 +402,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                                   Row(
                                     children: [
                                       Text(
-                                        '${item.jumlah} × ${_formatRupiah(item.hargaSatuan)}',
+                                        '${item.jumlah} Ã— ${_formatRupiah(item.hargaSatuan)}',
                                         style: TextStyle(
                                           fontSize: 12,
                                           color: Colors.grey.shade700,
@@ -837,11 +633,6 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
   Widget? _buildStickyBottomAction(Order order) {
     final rawMetode = (order.metodePembayaran ?? '').toLowerCase();
     final isCod = rawMetode.contains('cod') || rawMetode.contains('tunai');
-    final isTransfer = !isCod &&
-        (rawMetode.contains('transfer') ||
-            rawMetode.contains('manual') ||
-            rawMetode.contains('bank'));
-
     if (widget.isPengelola) {
       if (order.status == 'menunggu_stok') {
         final targetStatus = isCod ? 'menunggu_konfirmasi' : 'menunggu_pembayaran';
@@ -920,12 +711,17 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
       return null;
     }
 
-    if (order.status == 'menunggu_pembayaran' && isTransfer) {
-      return Row(
+    if (!widget.isPengelola &&
+        order.statusPembayaran != 'dibayar' &&
+        (order.status == 'menunggu_pembayaran' ||
+            order.status == 'menunggu_konfirmasi')) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Expanded(
-            child: SizedBox(
-              height: 48,
+          if (!isCod) ...[
+            SizedBox(
+              width: double.infinity,
+              height: 46,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFF0B2342),
@@ -934,55 +730,50 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                icon: const Icon(Icons.account_balance, size: 18),
+                icon: const Icon(Icons.payment, size: 18),
                 label: const Text(
-                  'Simulasi ATM',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  overflow: TextOverflow.ellipsis,
+                  'Bayar / Lihat Instruksi',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                 ),
                 onPressed: _isConfirmingPayment
                     ? null
-                    : () => _tampilkanSimulasiAtm(order),
+                    : () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PembayaranPage(pesananId: order.id),
+                          ),
+                        );
+                        if (mounted) {
+                          await ref.read(rincianPesananProvider(_args).notifier).refresh();
+                        }
+                      },
               ),
             ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: SizedBox(
-              height: 48,
-              child: OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF16754B),
-                  side: const BorderSide(color: Color(0xFF2E9E5B), width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
+            const SizedBox(height: 8),
+          ],
+          SizedBox(
+            width: double.infinity,
+            height: 46,
+            child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFFB91C1C),
+                side: const BorderSide(color: Color(0xFFB91C1C)),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                icon: _isConfirmingPayment
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          color: Color(0xFF2E9E5B),
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Icon(Icons.check_circle_outline, size: 18),
-                label: const Text(
-                  'Saya Sudah Bayar',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                onPressed: _isConfirmingPayment
-                    ? null
-                    : () => _laporkanSudahBayar(order),
               ),
+              icon: const Icon(Icons.cancel_outlined, size: 18),
+              label: const Text(
+                'Batalkan Pesanan',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+              ),
+              onPressed: _isConfirmingPayment ? null : () => _batalkanPesanan(order),
             ),
           ),
         ],
       );
     }
-
     if (order.status == 'dikirim') {
       return SizedBox(
         width: double.infinity,
@@ -1016,7 +807,313 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
         ),
       );
     }
+    if (!widget.isPengelola &&
+        order.statusPembayaran == 'dibayar' &&
+        order.status != 'selesai') {
+      final sr = order.statusRefund;
+      if (sr == 'menunggu_persetujuan' || sr == 'diproses' || sr == 'ditolak') {
+        final label = sr == 'menunggu_persetujuan'
+            ? 'MENUNGGU PERSETUJUAN REFUND'
+            : sr == 'diproses'
+                ? 'REFUND SEDANG DIPROSES'
+                : 'REFUND DITOLAK';
+        return SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: sr == 'ditolak'
+                  ? const Color(0xFFDC2626)
+                  : const Color(0xFFB45309),
+              side: BorderSide(
+                color: sr == 'ditolak'
+                    ? const Color(0xFFDC2626)
+                    : const Color(0xFFD97706),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: Icon(
+              sr == 'ditolak' ? Icons.cancel_outlined : Icons.hourglass_top,
+              size: 18,
+            ),
+            label: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+            onPressed: () {
+              showDialog<void>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  title: Text(label),
+                  content: Text(
+                    sr == 'ditolak'
+                        ? 'Pengajuan refund untuk pesanan ${order.nomorPesanan} ditolak oleh pengelola.'
+                        : 'Pengajuan refund untuk pesanan ${order.nomorPesanan} sedang menunggu proses dari pengelola. Anda tidak perlu mengajukan ulang.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.of(ctx).pop(),
+                      child: const Text('Tutup'),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        );
+      }
+
+      return SizedBox(
+        width: double.infinity,
+        height: 46,
+        child: OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: const Color(0xFFB45309),
+            side: const BorderSide(color: Color(0xFFD97706)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: const Icon(Icons.currency_exchange, size: 18),
+          label: const Text(
+            'Ajukan Refund',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+          ),
+          onPressed: _isConfirmingPayment ? null : () => _ajukanRefundDialog(order),
+        ),
+      );
+    }
+
+    if (!widget.isPengelola && order.status == 'selesai') {
+      final diterima = order.diterimaAt != null ? DateTime.tryParse(order.diterimaAt!) : null;
+      final within3Days = diterima != null && DateTime.now().difference(diterima).inDays < 3;
+      if (within3Days) {
+        return SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: const Color(0xFF15803D),
+              side: const BorderSide(color: Color(0xFF16A34A)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+            icon: const Icon(Icons.chat_outlined, size: 18),
+            label: const Text(
+              'Retur / Refund via WhatsApp',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+            ),
+            onPressed: () {
+              final wa = (order.adminWhatsapp ?? '').replaceAll(RegExp(r'[^0-9]'), '');
+              if (wa.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Nomor WhatsApp pengelola belum dikonfigurasi.')),
+                );
+                return;
+              }
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Hubungi WhatsApp Pengelola ($wa) untuk retur pesanan ${order.nomorPesanan}.')),
+              );
+            },
+          ),
+        );
+      }
+    }
     return null;
+  }
+
+  Future<void> _ajukanRefundDialog(Order order) async {
+    final bankController = TextEditingController();
+    final rekController = TextEditingController();
+    final atasNamaController = TextEditingController();
+    final alasanController = TextEditingController();
+    final formKey = GlobalKey<FormState>();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Ajukan Refund'),
+        content: SingleChildScrollView(
+          child: Form(
+            key: formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: bankController,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Bank / E-Wallet',
+                    hintText: 'Contoh: BCA / Mandiri / Dana',
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: rekController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Nomor Rekening / E-Wallet',
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: atasNamaController,
+                  decoration: const InputDecoration(
+                    labelText: 'Nama Pemilik Rekening',
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                ),
+                const SizedBox(height: 10),
+                TextFormField(
+                  controller: alasanController,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Alasan Refund',
+                  ),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'Wajib diisi' : null,
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (formKey.currentState?.validate() ?? false) {
+                Navigator.of(ctx).pop(true);
+              }
+            },
+            child: const Text('Kirim Pengajuan'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isConfirmingPayment = true);
+    try {
+      final token = await const TokenStorage().readToken();
+      final res = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/pesanan/${order.id}/refund'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({
+          'bank_tujuan': bankController.text.trim(),
+          'nomor_rekening': rekController.text.trim(),
+          'atas_nama': atasNamaController.text.trim(),
+          'alasan': alasanController.text.trim(),
+        }),
+      );
+
+      final data = jsonDecode(res.body);
+      if (!mounted) return;
+
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              data['message']?.toString() ??
+                  'Pengajuan refund berhasil dikirim dan sedang menunggu persetujuan pengelola.',
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+        await ref.read(rincianPesananProvider(_args).notifier).refresh();
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              data['message']?.toString() ?? 'Gagal mengajukan refund',
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Terjadi kesalahan: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isConfirmingPayment = false);
+    }
+  }
+
+  Future<void> _batalkanPesanan(Order order) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan Pesanan'),
+        content: Text(
+          'Apakah Anda yakin ingin membatalkan pesanan "${order.nomorPesanan}"?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Tidak'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFB91C1C),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isConfirmingPayment = true);
+    try {
+      final token = await const TokenStorage().readToken();
+      final res = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/pesanan/${order.id}/batal'),
+        headers: {
+          'Accept': 'application/json',
+          if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
+        },
+      );
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode >= 400) {
+        throw Exception(body['message'] ?? 'Gagal membatalkan pesanan');
+      }
+      if (!mounted) return;
+      await ref.read(rincianPesananProvider(_args).notifier).refresh();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pesanan berhasil dibatalkan.')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: const Color(0xFFB91C1C),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isConfirmingPayment = false);
+    }
   }
 
   Widget _actionButton(

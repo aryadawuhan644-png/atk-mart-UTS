@@ -17,6 +17,7 @@ class Produk extends Model
         'harga',
         'kategori',
         'stok',
+        'berat',
         'tersedia',
         'deskripsi',
         'pre_order',
@@ -27,6 +28,7 @@ class Produk extends Model
     protected $casts = [
         'harga' => 'integer',
         'stok' => 'integer',
+        'berat' => 'integer',
         'tersedia' => 'boolean',
         'pre_order' => 'boolean',
         'estimasi_tersedia' => 'date',

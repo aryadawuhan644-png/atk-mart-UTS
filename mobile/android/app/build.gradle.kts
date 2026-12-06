@@ -47,3 +47,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+
+dependencies {
+    implementation("androidx.startup:startup-runtime:1.2.0")
+}

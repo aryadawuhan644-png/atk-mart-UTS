@@ -1,15 +1,18 @@
-// ignore_for_file: use_build_context_synchronously
+﻿// ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../api/layanan_api.dart';
+import '../../../api/models/alamat_pengiriman.dart';
 import '../../../api/models/checkout_request.dart';
+import '../profile/alamat_list_page.dart';
 import '../../../api/models/kurir.dart';
 import '../../../main.dart'
     show formatAppErrorMessage, SessionPengguna, AlamatTersimpan;
 import '../../../providers/cart_provider.dart';
 import '../../../providers/checkout_provider.dart';
 import '../orders/rincian_pesanan_page.dart';
+import '../../pembayaran_page.dart';
 
 String _formatRupiah(num value) {
   final str = value.toStringAsFixed(0);
@@ -48,6 +51,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   WilayahItem? _selectedWilayah;
   KurirItem? _selectedKurir;
   String _metodePembayaran = 'tunai_di_tempat';
+  final ValueNotifier<AlamatPengiriman?> _selectedAlamatNotifier = ValueNotifier<AlamatPengiriman?>(null);
 
   @override
   void initState() {
@@ -79,6 +83,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     _namaController.dispose();
     _alamatController.dispose();
     _kotaController.dispose();
+    _selectedAlamatNotifier.dispose();
     super.dispose();
   }
 
@@ -98,6 +103,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       return;
     }
 
+    if (_selectedWilayah == null) {
+      final wList = ref.read(kurirListProvider).value?.wilayah ?? [];
+      if (wList.isNotEmpty) _selectedWilayah = wList.first;
+    }
     if (_selectedWilayah == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -142,6 +151,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         wilayahId: _selectedWilayah!.id,
         kurirId: _selectedKurir!.id,
         metodePembayaran: _metodePembayaran,
+        alamatId: _selectedAlamatNotifier.value?.id,
         itemIds: widget.selectedItemIds,
       );
 
@@ -159,7 +169,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (_) => RincianPesananPage(
+          builder: (_) => (_metodePembayaran == 'qris' ||
+                  _metodePembayaran == 'transfer_manual')
+              ? PembayaranPage(pesananId: order.id)
+              : RincianPesananPage(
             pesananId: order.id,
             nomorPesanan: order.nomorPesanan,
           ),
@@ -289,6 +302,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         ),
         data: (kurirData) {
           final wilayahList = kurirData.wilayah;
+          if (_selectedWilayah == null && wilayahList.isNotEmpty) {
+            _selectedWilayah = wilayahList.first;
+          }
           final kurirList = kurirData.kurir;
 
           return Form(
@@ -304,15 +320,73 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Informasi Penerima & Alamat',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF172033),
-                          ),
+                        Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          children: [
+                            const Text(
+                              'Informasi Penerima & Alamat',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF172033),
+                              ),
+                            ),
+                            TextButton.icon(
+                              onPressed: () async {
+                                final picked = await Navigator.push<AlamatPengiriman>(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => const AlamatListPage(selectMode: true),
+                                  ),
+                                );
+                                if (picked != null) {
+                                  _selectedAlamatNotifier.value = picked;
+                                  _namaController.text = picked.namaPenerima;
+                                  _alamatController.text =
+                                      '${picked.alamatLengkap}, ${picked.kecamatan} ${picked.kodePos}';
+                                  _kotaController.text = picked.kota;
+                                }
+                              },
+                              icon: const Icon(Icons.bookmarks_outlined, size: 17),
+                              label: const Text('Pilih Alamat'),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 12),
+                        ValueListenableBuilder<AlamatPengiriman?>(
+                          valueListenable: _selectedAlamatNotifier,
+                          builder: (context, selected, _) {
+                            if (selected == null) return const SizedBox(height: 8);
+                            return Container(
+                              width: double.infinity,
+                              margin: const EdgeInsets.only(bottom: 10),
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFEAF0F7),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: const Color(0xFFBDD5ED)),
+                              ),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.location_on_rounded,
+                                      size: 18, color: Color(0xFF0B2342)),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      'Alamat terpilih: ${selected.label} (${selected.namaPenerima})',
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF0B2342),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                         Container(
                           padding: const EdgeInsets.all(16),
                           decoration: BoxDecoration(
@@ -398,7 +472,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                         ),
                         const SizedBox(height: 16),
                         const Text(
-                          'Pengiriman & Wilayah (Malang)',
+                          'Opsi Pengiriman (RajaOngkir)',
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
@@ -416,43 +490,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                           ),
                           child: Column(
                             children: [
-                              DropdownButtonFormField<WilayahItem>(
-                                isExpanded: true,
-                                initialValue: _selectedWilayah,
-                                decoration: InputDecoration(
-                                  labelText: 'Pilih Wilayah / Kecamatan *',
-                                  prefixIcon: const Icon(Icons.map_outlined),
-                                  border: const OutlineInputBorder(),
-                                  errorText: fieldErrors['wilayah_id'],
-                                ),
-                                items: wilayahList.map((w) {
-                                  final isSukun =
-                                      w.nama.toLowerCase().contains('sukun');
-                                  return DropdownMenuItem<WilayahItem>(
-                                    value: w,
-                                    child: Text(
-                                      isSukun
-                                          ? '${w.nama} (${w.kota}) - Asal Toko'
-                                          : '${w.nama} (${w.kota})',
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
-                                    ),
-                                  );
-                                }).toList(),
-                                onChanged: (val) {
-                                  setState(() {
-                                    _selectedWilayah = val;
-                                  });
-                                  ref
-                                      .read(checkoutProvider.notifier)
-                                      .clearFieldError('wilayah_id');
-                                  _fetchRingkasanServer();
-                                },
-                                validator: (val) => val == null
-                                    ? 'Wilayah wajib dipilih'
-                                    : null,
-                              ),
-                              const SizedBox(height: 12),
                               DropdownButtonFormField<KurirItem>(
                                 isExpanded: true,
                                 initialValue: _selectedKurir,
@@ -564,6 +601,53 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                               InkWell(
                                 onTap: () {
                                   setState(() {
+                                    _metodePembayaran = 'qris';
+                                  });
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(14),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        _metodePembayaran == 'qris'
+                                            ? Icons.radio_button_checked
+                                            : Icons.radio_button_unchecked,
+                                        color: _metodePembayaran == 'qris'
+                                            ? const Color(0xFF0B2342)
+                                            : const Color(0xFF94A3B8),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      const Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              'QRIS (Midtrans)',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF172033),
+                                              ),
+                                            ),
+                                            SizedBox(height: 2),
+                                            Text(
+                                              'Bayar instan dengan scan QRIS Midtrans',
+                                              style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: Color(0xFF6B7280)),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                              const Divider(height: 1),
+                              InkWell(
+                                onTap: () {
+                                  setState(() {
                                     _metodePembayaran = 'transfer_manual';
                                   });
                                 },
@@ -589,7 +673,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             Text(
-                                              'Transfer Bank Manual',
+                                              'Virtual Account (Midtrans)',
                                               style: TextStyle(
                                                 fontSize: 14,
                                                 fontWeight: FontWeight.w600,
@@ -598,7 +682,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                             ),
                                             SizedBox(height: 2),
                                             Text(
-                                              'Transfer ke rekening toko dan konfirmasi pembayaran',
+                                              'Transfer ke nomor Virtual Account bank otomatis',
                                               style: TextStyle(
                                                   fontSize: 12,
                                                   color: Color(0xFF6B7280)),

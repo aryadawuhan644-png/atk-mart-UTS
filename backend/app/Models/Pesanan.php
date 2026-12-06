@@ -27,6 +27,7 @@ class Pesanan extends Model
         'ongkos_kirim',
         'total',
         'status',
+        'status_pembayaran',
     ];
 
     protected $casts = [
@@ -73,5 +74,15 @@ class Pesanan extends Model
     public function kunciIdempoten(): HasOne
     {
         return $this->hasOne(KunciIdempoten::class, 'pesanan_id', 'id');
+    }
+
+    public function pembayaran(): HasOne
+    {
+        return $this->hasOne(Pembayaran::class, 'pesanan_id', 'id');
+    }
+
+    public function riwayatPembayaran(): HasMany
+    {
+        return $this->hasMany(RiwayatPembayaran::class, 'pesanan_id', 'id')->orderBy('created_at', 'desc');
     }
 }

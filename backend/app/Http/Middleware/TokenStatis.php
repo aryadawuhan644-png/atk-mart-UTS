@@ -34,6 +34,26 @@ class TokenStatis
         }
 
         $token = $matches[1];
+
+        // 1. Cek Laravel Sanctum PersonalAccessToken terlebih dahulu
+        $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($token);
+        if ($accessToken && $accessToken->tokenable instanceof \App\Models\User) {
+            $user = $accessToken->tokenable;
+            $role = $user->role ?: 'pembeli';
+            $pelanggan = $user->pelanggan ?? \App\Models\Pelanggan::firstOrCreate(
+                ['user_id' => $user->id],
+                ['nama' => $user->name]
+            );
+
+            $request->setUserResolver(fn () => $user);
+            $request->attributes->set('auth_role', $role);
+            $request->attributes->set('auth_pelanggan_id', $pelanggan->id);
+            $request->attributes->set('pelanggan_id', $pelanggan->id);
+
+            return $next($request);
+        }
+
+        // 2. Fallback ke Token Statis (untuk backward compatibility & demo)
         // Gunakan config() bukan env() agar berfungsi saat config:cache aktif
         $tokenPembeli = config('atk.token_pembeli', '');
         $tokenPembeli2 = config('atk.token_pembeli_2', '');
@@ -79,6 +99,7 @@ class TokenStatis
 
         // Terapkan identitas ke request attributes (tidak dapat dimanipulasi oleh input query/body klien)
         $request->attributes->set('auth_role', $role);
+        $request->attributes->set('auth_pelanggan_id', $pelangganId);
         $request->attributes->set('pelanggan_id', $pelangganId);
 
         // Timpa input jika klien mencoba mengirim pelanggan_id atau auth_role

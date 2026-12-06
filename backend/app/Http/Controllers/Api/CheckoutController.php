@@ -3,12 +3,15 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AlamatPengiriman;
 use App\Models\Keranjang;
 use App\Models\KunciIdempoten;
 use App\Models\MetodePembayaran;
+use App\Models\Pembayaran;
 use App\Models\Pesanan;
 use App\Models\PesananDetail;
 use App\Models\Produk;
+use App\Models\RiwayatPembayaran;
 use App\Models\RiwayatStatusPesanan;
 use App\Models\TarifKurir;
 use App\Models\WilayahAntar;
@@ -45,11 +48,31 @@ class CheckoutController extends Controller
             'wilayah_id' => 'required|integer|exists:wilayah_antar,id',
             'kurir_id' => 'required|integer|exists:kurir,id',
             'metode_pembayaran' => 'required|string|max:50',
+            'alamat_id' => 'nullable|integer|exists:alamat_pengiriman,id',
+            'rajaongkir_courier' => 'nullable|string|max:50',
+            'rajaongkir_service' => 'nullable|string|max:100',
             'item_ids' => 'nullable|array',
             'item_ids.*' => 'integer|exists:keranjang,id',
         ]);
 
-        $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
+        $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', $request->attributes->get('pelanggan_id', 0));
+
+        if (!empty($validated['alamat_id'])) {
+            $alamatDipilih = AlamatPengiriman::where('id', (int) $validated['alamat_id'])
+                ->where('pelanggan_id', $pelangganId)
+                ->first();
+            if (!$alamatDipilih) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '404',
+                    'message' => 'Alamat pengiriman tidak ditemukan atau bukan milik Anda',
+                    'data' => null,
+                ], 404);
+            }
+            $validated['nama_penerima'] = $alamatDipilih->nama_penerima;
+            $validated['alamat'] = $alamatDipilih->alamat_lengkap . ', ' . $alamatDipilih->kecamatan . ' ' . $alamatDipilih->kode_pos;
+            $validated['kota'] = $alamatDipilih->kota;
+        }
 
         // 1. Normalisasi payload untuk verifikasi hash idempoten
         $payloadToHash = [
@@ -252,7 +275,34 @@ class CheckoutController extends Controller
                     'subtotal' => $subtotal,
                     'ongkos_kirim' => $ongkosKirim,
                     'total' => $total,
+                    'rajaongkir_courier' => $validated['rajaongkir_courier'] ?? null,
+                    'rajaongkir_service' => $validated['rajaongkir_service'] ?? null,
+                    'latitude' => isset($alamatDipilih) ? $alamatDipilih->latitude : null,
+                    'longitude' => isset($alamatDipilih) ? $alamatDipilih->longitude : null,
                     'status' => $initialStatus,
+                    'status_pembayaran' => Pembayaran::STATUS_MENUNGGU_PEMBAYARAN,
+                ]);
+
+                $pembayaran = Pembayaran::create([
+                    'pesanan_id' => $pesanan->id,
+                    'metode_pembayaran_id' => $metode->id,
+                    'referensi_transaksi' => 'PAY-' . $nomorPesanan,
+                    'kunci_idempoten' => $kunci,
+                    'nominal' => $total,
+                    'status' => Pembayaran::STATUS_MENUNGGU_PEMBAYARAN,
+                    'jumlah_percobaan' => 0,
+                    'terkunci' => false,
+                ]);
+
+                RiwayatPembayaran::create([
+                    'pembayaran_id' => $pembayaran->id,
+                    'pesanan_id' => $pesanan->id,
+                    'percobaan_ke' => 0,
+                    'aksi' => 'inisiasi',
+                    'status_lama' => null,
+                    'status_baru' => Pembayaran::STATUS_MENUNGGU_PEMBAYARAN,
+                    'aktor' => 'sistem',
+                    'catatan' => 'Inisiasi pembayaran untuk pesanan ' . $nomorPesanan,
                 ]);
 
                 foreach ($detailsData as $detail) {

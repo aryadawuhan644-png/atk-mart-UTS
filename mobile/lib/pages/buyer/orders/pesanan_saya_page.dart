@@ -1,4 +1,4 @@
-// lib/pages/buyer/orders/pesanan_saya_page.dart
+﻿// lib/pages/buyer/orders/pesanan_saya_page.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/motion.dart';
@@ -37,12 +37,16 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
   String _formatErrorMessage(Object error) => formatAppErrorMessage(error);
 
   String _getStatusHint(String status, String? metode) {
-    final isTransfer = (metode ?? '').toLowerCase().contains('transfer') || (metode ?? '').toLowerCase().contains('manual');
+    final m = (metode ?? '').toLowerCase();
     switch (status.toLowerCase()) {
       case 'menunggu_stok': return 'Pre-order: Menunggu konfirmasi ketersediaan stok produk dari toko.';
-      case 'menunggu_pembayaran': return isTransfer
-          ? 'Menunggu transfer bank. Buka rincian untuk simulasi ATM & lapor bayar.'
-          : 'Menunggu proses konfirmasi pesanan COD.';
+      case 'menunggu_pembayaran':
+        if (m.contains('qris')) return 'Menunggu pembayaran QRIS. Buka rincian untuk menampilkan kode QR.';
+        if (m.contains('virtual') || m.contains('va') || m.contains('transfer') || m.contains('manual')) {
+          return 'Menunggu pembayaran Virtual Account. Buka rincian untuk melihat nomor VA.';
+        }
+        if (m.contains('cod') || m.contains('tunai')) return 'Menunggu proses konfirmasi pesanan COD.';
+        return 'Menunggu pembayaran pesanan.';
       case 'menunggu_konfirmasi': return 'Pembayaran/pesanan sedang diverifikasi oleh pengelola toko.';
       case 'dibayar': return 'Pembayaran terverifikasi. Pesanan akan segera diproses oleh toko.';
       case 'diproses': return 'Pesanan sedang disiapkan dan dikemas oleh toko.';
@@ -165,7 +169,17 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
                                     ],
                                   ])),
                                   const SizedBox(width: 8),
-                                  buildOrderStatusBadge(order.status),
+                                  Flexible(
+                                    child: Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
+                                      alignment: WrapAlignment.end,
+                                      children: [
+                                        buildPaymentStatusBadge(order.statusPembayaran),
+                                        buildOrderStatusBadge(order.status),
+                                      ],
+                                    ),
+                                  ),
                                 ]),
                                 const SizedBox(height: 10),
                                 Container(width: double.infinity, padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

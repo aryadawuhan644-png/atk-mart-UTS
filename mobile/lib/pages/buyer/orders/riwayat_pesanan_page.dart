@@ -117,7 +117,17 @@ class RiwayatPesananPageState extends ConsumerState<RiwayatPesananPage> {
                           ],
                         ])),
                         const SizedBox(width: 8),
-                        buildOrderStatusBadge(order.status),
+                        Flexible(
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            alignment: WrapAlignment.end,
+                            children: [
+                              buildPaymentStatusBadge(order.statusPembayaran),
+                              buildOrderStatusBadge(order.status),
+                            ],
+                          ),
+                        ),
                       ]),
                       const SizedBox(height: 12),
                       const Divider(height: 1, color: Color(0xFFF7F8FA)),

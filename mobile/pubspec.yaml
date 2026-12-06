@@ -17,6 +17,9 @@ dependencies:
   uuid: ^4.4.0
   image_picker: ^1.1.2
   flutter_riverpod: ^3.4.3
+  flutter_secure_storage: ^11.2.0
+  flutter_map: ^8.4.0
+  latlong2: ^0.10.1
 
 dev_dependencies:
   flutter_test:

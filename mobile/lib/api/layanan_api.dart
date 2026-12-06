@@ -13,6 +13,7 @@ import 'models/cart_item.dart';
 import 'models/checkout_request.dart';
 import 'models/kurir.dart';
 import 'models/order.dart';
+import 'models/alamat_pengiriman.dart';
 import 'models/product.dart';
 
 // ---------------------------------------------------------------------------
@@ -707,5 +708,159 @@ class LayananApi {
       body: jsonEncode({'status': status, 'catatan': ?catatan}),
     ),
     (data) => Order.fromJson(data as Map<String, dynamic>),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Autentikasi Laravel Sanctum (/register, /login, /logout, /me)
+  // ---------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> register({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) => _request(
+    () => _client.post(
+      _uri('/register'),
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'name': name,
+        'email': email,
+        'password': password,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+      }),
+    ),
+    (data) => data as Map<String, dynamic>,
+  );
+
+  Future<Map<String, dynamic>> login({
+    required String email,
+    required String password,
+  }) => _request(
+    () => _client.post(
+      _uri('/login'),
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'email': email,
+        'password': password,
+      }),
+    ),
+    (data) => data as Map<String, dynamic>,
+  );
+
+  Future<void> logout() => _request(
+    () => _client.post(
+      _uri('/logout'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (_) {},
+  );
+
+  Future<Map<String, dynamic>> fetchMe() => _request(
+    () => _client.get(
+      _uri('/me'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => data as Map<String, dynamic>,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Alamat Pengiriman (/alamat)
+  // ---------------------------------------------------------------------------
+
+  Future<List<AlamatPengiriman>> fetchAlamat() => _request(
+    () => _client.get(
+      _uri('/alamat'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => (data as List<dynamic>)
+        .map((e) => AlamatPengiriman.fromJson(e as Map<String, dynamic>))
+        .toList(),
+  );
+
+  Future<AlamatPengiriman> createAlamat(Map<String, dynamic> payload) => _request(
+    () => _client.post(
+      _uri('/alamat'),
+      headers: ApiConfig.defaultHeaders(),
+      body: jsonEncode(payload),
+    ),
+    (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
+  );
+
+  Future<AlamatPengiriman> updateAlamat(int id, Map<String, dynamic> payload) => _request(
+    () => _client.put(
+      _uri('/alamat/$id'),
+      headers: ApiConfig.defaultHeaders(),
+      body: jsonEncode(payload),
+    ),
+    (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
+  );
+
+  Future<void> deleteAlamat(int id) => _request(
+    () => _client.delete(
+      _uri('/alamat/$id'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (_) {},
+  );
+
+  Future<AlamatPengiriman> setDefaultAlamat(int id) => _request(
+    () => _client.patch(
+      _uri('/alamat/$id/default'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Wilayah Kota Malang (Laravolt) & Ongkir RajaOngkir V2
+  // ---------------------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> fetchKecamatanMalang() => _request(
+    () => _client.get(
+      _uri('/wilayah/malang/kecamatan'),
+      headers: const {'Accept': 'application/json'},
+    ),
+    (data) {
+      final map = data as Map<String, dynamic>;
+      final list = map['kecamatan'] as List<dynamic>? ?? [];
+      return list.cast<Map<String, dynamic>>();
+    },
+  );
+
+  Future<List<Map<String, dynamic>>> fetchKelurahanMalang(String districtCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/malang/kelurahan', {'district_code': districtCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> searchRajaOngkirDestination(String search) =>
+      _request(
+        () => _client.get(
+          _uri('/ongkir/destination', {'search': search}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<Map<String, dynamic>> calculateRajaOngkir({
+    required int alamatId,
+    String courier = 'jne:pos:tiki:sicepat:jnt',
+  }) => _request(
+    () => _client.post(
+      _uri('/ongkir/calculate'),
+      headers: ApiConfig.defaultHeaders(),
+      body: jsonEncode({'alamat_id': alamatId, 'courier': courier}),
+    ),
+    (data) => data as Map<String, dynamic>,
   );
 }

@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/models/product.dart';
 import '../../../core/motion.dart';
-import '../../../main.dart' show formatAppErrorMessage, produkUpdateNotifier;
+import '../../../main.dart' show SessionPengguna, formatAppErrorMessage, produkUpdateNotifier;
+import '../../auth/login_page.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/catalog_provider.dart';
 import '../../../widgets/product_card.dart';
@@ -45,7 +46,18 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
     handleReload();
   }
 
+  Future<bool> _ensureLoggedIn() async {
+    if (SessionPengguna.isLoggedIn) return true;
+    final loggedIn = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPage(returnOnSuccess: true)),
+    );
+    return loggedIn == true && SessionPengguna.isLoggedIn;
+  }
+
   Future<void> _beliProduk(Product p) async {
+    if (!await _ensureLoggedIn()) return;
+    if (!mounted) return;
     final bool canBuy = p.tersedia && (p.preOrder || p.stok > 0);
     if (!canBuy) {
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -222,7 +234,10 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                             size: 22,
                           ),
                           tooltip: 'Keranjang',
-                          onPressed: () => AppNav.push(context, const KeranjangPage()),
+                          onPressed: () async {
+                            if (!await _ensureLoggedIn()) return;
+                            if (mounted) AppNav.push(context, const KeranjangPage());
+                          },
                         ),
                         // Refresh button
                         Consumer(

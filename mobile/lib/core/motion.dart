@@ -109,30 +109,30 @@ class PressableScale extends StatefulWidget {
 }
 
 class _PressableScaleState extends State<PressableScale> {
-  bool _isPressed = false;
+  final ValueNotifier<bool> _pressedNotifier = ValueNotifier<bool>(false);
 
   void _handleTapDown(TapDownDetails _) {
     if (!widget.enabled) return;
     if (widget.enableHaptic) {
       HapticFeedback.selectionClick();
     }
-    setState(() => _isPressed = true);
+    _pressedNotifier.value = true;
   }
 
   void _handleTapUp(TapUpDetails _) {
     if (!widget.enabled) return;
-    setState(() => _isPressed = false);
+    _pressedNotifier.value = false;
   }
 
   void _handleTapCancel() {
     if (!widget.enabled) return;
-    setState(() => _isPressed = false);
+    _pressedNotifier.value = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final isDisabledByA11y = MotionConstants.animationsDisabled(context);
-    final targetScale = (!widget.enabled || isDisabledByA11y || !_isPressed)
+    final targetScale = (!widget.enabled || isDisabledByA11y || !_pressedNotifier.value)
         ? 1.0
         : widget.scale;
 
@@ -168,15 +168,15 @@ class _PressableScaleState extends State<PressableScale> {
         if (widget.enableHaptic) {
           HapticFeedback.selectionClick();
         }
-        setState(() => _isPressed = true);
+        _pressedNotifier.value = true;
       },
       onPointerUp: (_) {
         if (!widget.enabled) return;
-        setState(() => _isPressed = false);
+        _pressedNotifier.value = false;
       },
       onPointerCancel: (_) {
         if (!widget.enabled) return;
-        setState(() => _isPressed = false);
+        _pressedNotifier.value = false;
       },
       child: result,
     );

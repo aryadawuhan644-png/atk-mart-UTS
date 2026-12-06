@@ -29,6 +29,7 @@ class Product {
   final int harga;
   final String kategori;
   final int stok;
+  final int? berat;
   final bool tersedia;
   final String? deskripsi;
   final bool preOrder;
@@ -42,6 +43,7 @@ class Product {
     required this.harga,
     required this.kategori,
     required this.stok,
+    this.berat,
     required this.tersedia,
     this.deskripsi,
     required this.preOrder,
@@ -56,6 +58,7 @@ class Product {
         harga: json['harga'] as int,
         kategori: json['kategori'] as String,
         stok: json['stok'] as int,
+        berat: (json['berat'] as num?)?.toInt(),
         tersedia: json['tersedia'] as bool,
         deskripsi: json['deskripsi'] as String?,
         preOrder: json['pre_order'] as bool,

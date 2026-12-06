@@ -21,6 +21,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'auth.statis' => \App\Http\Middleware\TokenStatis::class,
             'account.type' => \App\Http\Middleware\EnsureAccountType::class,
             'role' => \App\Http\Middleware\PastikanRole::class,
+            'pengelola.web' => \App\Http\Middleware\EnsurePengelolaWeb::class,
         ]);
 
         $middleware->api(prepend: [
@@ -36,6 +37,17 @@ return Application::configure(basePath: dirname(__DIR__))
                     'message' => 'Data yang dikirim belum valid',
                     'errors' => $e->errors(),
                 ], 422);
+            }
+        });
+
+        $exceptions->render(function (\Illuminate\Auth\AuthenticationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '401',
+                    'message' => 'Token tidak valid atau tidak disertakan',
+                    'data' => null,
+                ], 401);
             }
         });
 

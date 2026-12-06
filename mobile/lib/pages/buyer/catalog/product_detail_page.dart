@@ -70,7 +70,13 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
     });
 
     try {
-      await ref.read(cartProvider.notifier).tambahProduk(product.id, _jumlah);
+      final existingItems = ref.read(cartProvider).data?.items ?? [];
+      final existing = existingItems.where((i) => i.produkId == product.id).toList();
+      if (existing.isNotEmpty) {
+        await ref.read(cartProvider.notifier).updateJumlah(existing.first.id, _jumlah, existing.first.jumlah);
+      } else {
+        await ref.read(cartProvider.notifier).tambahProduk(product.id, _jumlah);
+      }
       if (!mounted) return;
       ScaffoldMessenger.of(context).hideCurrentSnackBar();
       ScaffoldMessenger.of(context).showSnackBar(
@@ -189,7 +195,13 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
     });
 
     try {
-      await ref.read(cartProvider.notifier).tambahProduk(product.id, _jumlah);
+      final existingItems = ref.read(cartProvider).data?.items ?? [];
+      final existing = existingItems.where((i) => i.produkId == product.id).toList();
+      if (existing.isNotEmpty) {
+        await ref.read(cartProvider.notifier).updateJumlah(existing.first.id, _jumlah, existing.first.jumlah);
+      } else {
+        await ref.read(cartProvider.notifier).tambahProduk(product.id, _jumlah);
+      }
       final cartData = ref.read(cartProvider).data;
       final matchingItem = cartData?.items.firstWhere(
         (i) => i.produkId == product.id,
