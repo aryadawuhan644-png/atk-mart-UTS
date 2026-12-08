@@ -8,6 +8,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../core/connectivity_state.dart';
+import '../core/offline_cache.dart';
 import 'api_config.dart';
 import 'models/cart_item.dart';
 import 'models/checkout_request.dart';
@@ -196,6 +198,93 @@ class LayananApi {
         : uri;
   }
 
+  /// Online-first dengan fallback cache lokal saat offline/timeout.
+  /// Jika status sudah diketahui offline dan cache tersedia, langsung sajikan cache tanpa menunggu timeout 15 detik.
+  Future<T> _requestWithCache<T>(
+    Future<http.Response> Function() fn,
+    T Function(dynamic data) parser, {
+    required String cacheKey,
+    bool userScoped = false,
+    Duration? timeout,
+    Future<CachedPayload?> Function()? fallbackReader,
+  }) async {
+    if (ConnectivityState.isOffline) {
+      final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped) ??
+          (fallbackReader != null ? await fallbackReader() : null);
+      if (cached != null && cached.data != null) {
+        ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
+        return parser(cached.data);
+      }
+    }
+
+    try {
+      return await _requestResponse(
+        fn,
+        (response) {
+          OfflineCache.saveJson(cacheKey, response.data, userScoped: userScoped);
+          return parser(response.data);
+        },
+        timeout: ConnectivityState.isOffline ? const Duration(seconds: 5) : timeout,
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped) ??
+            (fallbackReader != null ? await fallbackReader() : null);
+        if (cached != null && cached.data != null) {
+          ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
+          return parser(cached.data);
+        }
+        throw const NetworkException(
+          'Data ini belum tersedia secara offline. Hubungkan ke internet untuk memuatnya.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Online-first untuk respons penuh (termasuk metadata pagination) dengan fallback cache lokal.
+  Future<T> _requestResponseWithCache<T>(
+    Future<http.Response> Function() fn,
+    T Function(Map<String, dynamic> body) parser, {
+    required String cacheKey,
+    bool userScoped = false,
+    Duration? timeout,
+    void Function(Map<String, dynamic> body)? onSaved,
+  }) async {
+    if (ConnectivityState.isOffline) {
+      final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped);
+      if (cached != null && cached.data is Map) {
+        ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
+        return parser(Map<String, dynamic>.from(cached.data as Map));
+      }
+    }
+
+    try {
+      return await _requestResponse(
+        fn,
+        (response) {
+          final body = response.body!;
+          OfflineCache.saveJson(cacheKey, body, userScoped: userScoped);
+          onSaved?.call(body);
+          return parser(body);
+        },
+        timeout: ConnectivityState.isOffline ? const Duration(seconds: 5) : timeout,
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped);
+        if (cached != null && cached.data is Map) {
+          ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
+          return parser(Map<String, dynamic>.from(cached.data as Map));
+        }
+        throw const NetworkException(
+          'Data ini belum tersedia secara offline. Hubungkan ke internet untuk memuatnya.',
+        );
+      }
+      rethrow;
+    }
+  }
+
   /// Execute [fn], parse the Laravel envelope, return [data] via [parser].
   Future<T> _request<T>(
     Future<http.Response> Function() fn,
@@ -218,16 +307,19 @@ class LayananApi {
     try {
       response = await fn().timeout(effectiveTimeout);
     } on TimeoutException {
+      ConnectivityState.markOffline();
       final sec = effectiveTimeout.inSeconds;
       throw RequestTimeoutException(
         'Permintaan ke server melebihi batas waktu ($sec detik). Silakan coba lagi.',
       );
     } catch (_) {
+      ConnectivityState.markOffline();
       throw const NetworkException(
         'Tidak dapat terhubung ke server ATK Mart Aoen. Periksa koneksi internet Anda.',
       );
     }
 
+    ConnectivityState.markOnline();
     final env = _LaravelResponse.parse(response.body, response.statusCode);
     final httpCode = int.tryParse(env.code) ?? response.statusCode;
 
@@ -281,7 +373,8 @@ class LayananApi {
     if (kategori != null && kategori.isNotEmpty) query['kategori'] = kategori;
     if (perPage != null) query['per_page'] = '$perPage';
 
-    return _request(
+    final cacheKey = 'produk___';
+    return _requestWithCache(
       () => _client.get(
         _uri('/produk', query),
         headers: ApiConfig.defaultHeaders(),
@@ -289,6 +382,7 @@ class LayananApi {
       (data) => (data as List)
           .map((e) => Product.fromJson(e as Map<String, dynamic>))
           .toList(),
+      cacheKey: cacheKey,
     );
   }
 
@@ -304,14 +398,14 @@ class LayananApi {
       query['kategori'] = kategori;
     }
 
-    return _requestResponse(
+    final cacheKey = 'produk_page____';
+    return _requestResponseWithCache(
       () => _client.get(
         _uri('/produk', query),
         headers: ApiConfig.defaultHeaders(),
       ),
-      (response) {
-        final body = response.body!;
-        final products = (response.data as List)
+      (body) {
+        final products = (body['data'] as List)
             .map((e) => Product.fromJson(e as Map<String, dynamic>))
             .toList();
         return ProdukPage(
@@ -323,15 +417,27 @@ class LayananApi {
           hasMorePages: body['has_more_pages'] as bool,
         );
       },
+      cacheKey: cacheKey,
+      onSaved: (body) {
+        final rawList = body['data'];
+        if (rawList is List) {
+          for (final item in rawList) {
+            if (item is Map && item['id'] != null) {
+              OfflineCache.saveJson('produk_detail_${item['id']}', item);
+            }
+          }
+        }
+      },
     );
   }
 
   // ---------------------------------------------------------------------------
   // 2. GET /produk/{id}
   // ---------------------------------------------------------------------------
-  Future<Product> fetchProdukDetail(int id) => _request(
+  Future<Product> fetchProdukDetail(int id) => _requestWithCache(
     () => _client.get(_uri('/produk/$id'), headers: ApiConfig.defaultHeaders()),
     (data) => Product.fromJson(data as Map<String, dynamic>),
+    cacheKey: 'produk_detail_$id',
   );
 
   // ---------------------------------------------------------------------------
@@ -552,22 +658,28 @@ class LayananApi {
       final token = ApiConfig.staticToken;
       return _deduplicatedRequest(
         'GET:/keranjang:$token',
-        () => _request(
+        () => _requestWithCache(
           () => _client.get(
             _uri('/keranjang'),
             headers: ApiConfig.defaultHeaders(),
           ),
           (data) => KeranjangData.fromJson(data as Map<String, dynamic>),
+          cacheKey: 'keranjang',
+          userScoped: true,
         ),
       );
     }
 
-    return _request(
+    final cacheKey = 'keranjang_${query.entries.map((e) => '${e.key}_${e.value}').join('_')}';
+    return _requestWithCache(
       () => _client.get(
         _uri('/keranjang', query),
         headers: ApiConfig.defaultHeaders(),
       ),
       (data) => KeranjangData.fromJson(data as Map<String, dynamic>),
+      cacheKey: cacheKey,
+      userScoped: true,
+      fallbackReader: () => OfflineCache.readJson('keranjang', userScoped: true),
     );
   }
 
@@ -623,16 +735,27 @@ class LayananApi {
   Future<Order> checkout({
     required CheckoutRequest request,
     required String idempotencyKey,
-  }) => _request(
-    () => _client.post(
-      _uri('/checkout'),
-      headers: ApiConfig.defaultHeaders(
-        extra: {'X-Kunci-Idempoten': idempotencyKey},
-      ),
-      body: jsonEncode(request.toJson()),
-    ),
-    (data) => Order.fromJson(data as Map<String, dynamic>),
-  );
+  }) async {
+    try {
+      return await _request(
+        () => _client.post(
+          _uri('/checkout'),
+          headers: ApiConfig.defaultHeaders(
+            extra: {'X-Kunci-Idempoten': idempotencyKey},
+          ),
+          body: jsonEncode(request.toJson()),
+        ),
+        (data) => Order.fromJson(data as Map<String, dynamic>),
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        throw const NetworkException(
+          'Koneksi internet diperlukan untuk membuat pesanan dan memproses pembayaran.',
+        );
+      }
+      rethrow;
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // 12. GET /pesanan
@@ -642,11 +765,13 @@ class LayananApi {
     final token = ApiConfig.staticToken;
     return _deduplicatedRequest(
       'GET:/pesanan:$token',
-      () => _request(
+      () => _requestWithCache(
         () => _client.get(_uri('/pesanan'), headers: ApiConfig.defaultHeaders()),
         (data) => (data as List)
             .map((e) => Order.fromJson(e as Map<String, dynamic>))
             .toList(),
+        cacheKey: 'pesanan_list',
+        userScoped: true,
       ),
     );
   }
@@ -663,10 +788,23 @@ class LayananApi {
   // 13. GET /pesanan/{id}
   // Response: data = formatPesananDetail (includes items & riwayat_status).
   // ---------------------------------------------------------------------------
-  Future<Order> fetchPesananDetail(int id) => _request(
+  Future<Order> fetchPesananDetail(int id) => _requestWithCache(
     () =>
         _client.get(_uri('/pesanan/$id'), headers: ApiConfig.defaultHeaders()),
     (data) => Order.fromJson(data as Map<String, dynamic>),
+    cacheKey: 'pesanan_detail_$id',
+    userScoped: true,
+    fallbackReader: () async {
+      final listCache = await OfflineCache.readJson('pesanan_list', userScoped: true);
+      if (listCache != null && listCache.data is List) {
+        for (final item in listCache.data as List) {
+          if (item is Map && (item['id']?.toString() == '$id')) {
+            return CachedPayload(data: item, savedAt: listCache.savedAt);
+          }
+        }
+      }
+      return null;
+    },
   );
 
   /// 13b. GET /pesanan/{id} (pengelola)
@@ -774,7 +912,7 @@ class LayananApi {
   // Alamat Pengiriman (/alamat)
   // ---------------------------------------------------------------------------
 
-  Future<List<AlamatPengiriman>> fetchAlamat() => _request(
+  Future<List<AlamatPengiriman>> fetchAlamat() => _requestWithCache(
     () => _client.get(
       _uri('/alamat'),
       headers: ApiConfig.defaultHeaders(),
@@ -782,6 +920,8 @@ class LayananApi {
     (data) => (data as List<dynamic>)
         .map((e) => AlamatPengiriman.fromJson(e as Map<String, dynamic>))
         .toList(),
+    cacheKey: 'alamat_list',
+    userScoped: true,
   );
 
   Future<AlamatPengiriman> createAlamat(Map<String, dynamic> payload) => _request(
@@ -855,12 +995,28 @@ class LayananApi {
   Future<Map<String, dynamic>> calculateRajaOngkir({
     required int alamatId,
     String courier = 'jne:pos:tiki:sicepat:jnt',
-  }) => _request(
-    () => _client.post(
-      _uri('/ongkir/calculate'),
-      headers: ApiConfig.defaultHeaders(),
-      body: jsonEncode({'alamat_id': alamatId, 'courier': courier}),
-    ),
-    (data) => data as Map<String, dynamic>,
-  );
+    List<int>? itemIds,
+  }) async {
+    try {
+      return await _request(
+        () => _client.post(
+          _uri('/ongkir/calculate'),
+          headers: ApiConfig.defaultHeaders(),
+          body: jsonEncode({
+            'alamat_id': alamatId,
+            'courier': courier,
+            if (itemIds != null && itemIds.isNotEmpty) 'item_ids': itemIds,
+          }),
+        ),
+        (data) => data as Map<String, dynamic>,
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        throw const NetworkException(
+          'Koneksi internet diperlukan untuk menghitung ongkos kirim RajaOngkir.',
+        );
+      }
+      rethrow;
+    }
+  }
 }

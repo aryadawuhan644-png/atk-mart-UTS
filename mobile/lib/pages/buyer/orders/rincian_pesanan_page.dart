@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../../../api/api_config.dart';
+import '../../../core/connectivity_state.dart';
 import '../../../api/token_storage.dart';
 import '../../pembayaran_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -278,7 +279,12 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                               alignment: WrapAlignment.end,
                               children: [
                                 buildPaymentStatusBadge(order.statusPembayaran),
-                                buildOrderStatusBadge(order.status),
+                                buildOrderStatusBadge(
+                                  (order.statusPembayaran == 'direfund' ||
+                                          order.statusRefund == 'berhasil')
+                                      ? 'direfund'
+                                      : order.status,
+                                ),
                               ],
                             ),
                           ),
@@ -631,6 +637,33 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
   }
 
   Widget? _buildStickyBottomAction(Order order) {
+    if (ConnectivityState.isOffline) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFEF3C7),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFFF59E0B)),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.wifi_off_rounded, color: Color(0xFFB45309), size: 18),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Mode Offline â€” Koneksi internet diperlukan untuk melakukan pembayaran, pembatalan, atau perubahan status.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xFF92400E),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     final rawMetode = (order.metodePembayaran ?? '').toLowerCase();
     final isCod = rawMetode.contains('cod') || rawMetode.contains('tunai');
     if (widget.isPengelola) {
@@ -709,6 +742,36 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
         );
       }
       return null;
+    }
+
+    if (!widget.isPengelola &&
+        (order.statusPembayaran == 'direfund' ||
+            order.statusRefund == 'berhasil')) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF0FDFA),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0xFF0D9488)),
+        ),
+        child: const Row(
+          children: [
+            Icon(Icons.check_circle, color: Color(0xFF0D9488), size: 20),
+            SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'REFUND BERHASIL — Dana telah dikembalikan.',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 13,
+                  color: Color(0xFF0F766E),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
     }
 
     if (!widget.isPengelola &&
@@ -903,7 +966,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
             ),
             icon: const Icon(Icons.chat_outlined, size: 18),
             label: const Text(
-              'Retur / Refund via WhatsApp',
+              'Retur / Refund Barang',
               style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
             ),
             onPressed: () {

@@ -17,17 +17,21 @@ class PesananController extends Controller
      */
     public static function formatPesananSummary(Pesanan $pesanan): array
     {
+        $isRefundBerhasil = ($pesanan->status_pembayaran ?? '') === 'direfund'
+            || ($pesanan->pembayaran?->status_refund ?? '') === 'berhasil';
+
         return [
             'id' => (int) $pesanan->id,
             'nomor_pesanan' => (string) $pesanan->nomor_pesanan,
             'status' => (string) $pesanan->status,
+            'status_proses_tampilan' => $isRefundBerhasil ? 'refund_berhasil' : (string) $pesanan->status,
             'status_pembayaran' => (string) ($pesanan->status_pembayaran ?? 'belum_dibayar'),
             'status_refund' => $pesanan->pembayaran?->status_refund,
             'subtotal' => (int) $pesanan->subtotal,
             'ongkos_kirim' => (int) $pesanan->ongkos_kirim,
             'total' => (int) $pesanan->total,
             'nama_penerima' => (string) $pesanan->nama_penerima,
-            'kurir' => $pesanan->kurir ? (string) $pesanan->kurir->nama : null,
+            'kurir' => $pesanan->kurir ? (string) $pesanan->kurir->nama : self::labelKurirRajaOngkir($pesanan),
             'wilayah' => $pesanan->wilayah ? (string) $pesanan->wilayah->nama : null,
             'metode_pembayaran' => $pesanan->metodePembayaran
                 ? (in_array($pesanan->metodePembayaran->kode, ['transfer_manual', 'va'], true)
@@ -44,10 +48,14 @@ class PesananController extends Controller
      */
     public static function formatPesananDetail(Pesanan $pesanan): array
     {
+        $isRefundBerhasil = ($pesanan->status_pembayaran ?? '') === 'direfund'
+            || ($pesanan->pembayaran?->status_refund ?? '') === 'berhasil';
+
         return [
             'id' => (int) $pesanan->id,
             'nomor_pesanan' => (string) $pesanan->nomor_pesanan,
             'status' => (string) $pesanan->status,
+            'status_proses_tampilan' => $isRefundBerhasil ? 'refund_berhasil' : (string) $pesanan->status,
             'status_pembayaran' => (string) ($pesanan->status_pembayaran ?? 'belum_dibayar'),
             'status_refund' => $pesanan->pembayaran?->status_refund,
             'nama_penerima' => (string) $pesanan->nama_penerima,
@@ -61,7 +69,10 @@ class PesananController extends Controller
             'kurir' => $pesanan->kurir ? [
                 'id' => (int) $pesanan->kurir->id,
                 'nama' => (string) $pesanan->kurir->nama,
-            ] : null,
+            ] : ($pesanan->rajaongkir_courier ? [
+                'id' => 0,
+                'nama' => self::labelKurirRajaOngkir($pesanan),
+            ] : null),
             'metode_pembayaran' => $pesanan->metodePembayaran ? [
                 'id' => (int) $pesanan->metodePembayaran->id,
                 'kode' => (string) $pesanan->metodePembayaran->kode,
@@ -72,7 +83,9 @@ class PesananController extends Controller
             'subtotal' => (int) $pesanan->subtotal,
             'ongkos_kirim' => (int) $pesanan->ongkos_kirim,
             'total' => (int) $pesanan->total,
-            'diterima_at' => $pesanan->status === 'selesai' ? $pesanan->updated_at?->toIso8601String() : null,
+            'diterima_at' => $pesanan->status === 'selesai'
+                ? $pesanan->riwayatStatus->firstWhere('status_baru', 'selesai')?->created_at?->toIso8601String()
+                : null,
             'admin_whatsapp' => config('payment.admin_whatsapp', ''),
             'created_at' => $pesanan->created_at ? $pesanan->created_at->format('Y-m-d H:i:s') : null,
             'items' => $pesanan->detail->map(function ($d) {
@@ -87,17 +100,74 @@ class PesananController extends Controller
                     'menunggu_stok' => (bool) $d->menunggu_stok,
                 ];
             })->values()->all(),
-            'riwayat_status' => $pesanan->riwayatStatus->map(function ($r) {
-                return [
-                    'id' => (int) $r->id,
-                    'status_lama' => $r->status_lama,
-                    'status_baru' => (string) $r->status_baru,
-                    'aktor' => (string) $r->aktor,
-                    'catatan' => $r->catatan,
-                    'created_at' => $r->created_at ? $r->created_at->format('Y-m-d H:i:s') : null,
-                ];
-            })->values()->all(),
+            'riwayat_status' => self::buildCombinedTimeline($pesanan),
         ];
+    }
+
+    private static function labelKurirRajaOngkir(Pesanan $pesanan): ?string
+    {
+        if (!$pesanan->rajaongkir_courier) {
+            return null;
+        }
+
+        return trim(strtoupper((string) $pesanan->rajaongkir_courier) . ' ' . (string) $pesanan->rajaongkir_service);
+    }
+
+    private static function buildCombinedTimeline(Pesanan $pesanan): array
+    {
+        $events = $pesanan->riwayatStatus->map(function ($r) {
+            return [
+                'id' => (int) $r->id,
+                'status_lama' => $r->status_lama,
+                'status_baru' => (string) $r->status_baru,
+                'aktor' => (string) $r->aktor,
+                'catatan' => $r->catatan,
+                'created_at' => $r->created_at ? $r->created_at->format('Y-m-d H:i:s') : null,
+            ];
+        })->values()->all();
+
+        $refund = $pesanan->pembayaran?->refund;
+        if ($refund) {
+            if ($refund->created_at) {
+                $events[] = [
+                    'id' => 1000000 + (int) $refund->id,
+                    'status_lama' => null,
+                    'status_baru' => 'refund_diajukan',
+                    'aktor' => 'pembeli',
+                    'catatan' => 'Pembeli mengajukan pengembalian dana' . ($refund->alasan ? ': ' . $refund->alasan : '.'),
+                    'created_at' => $refund->created_at->format('Y-m-d H:i:s'),
+                ];
+            }
+            if ($refund->diproses_at) {
+                $events[] = [
+                    'id' => 2000000 + (int) $refund->id,
+                    'status_lama' => 'refund_diajukan',
+                    'status_baru' => 'refund_diproses',
+                    'aktor' => 'pengelola',
+                    'catatan' => 'Pengelola menyetujui dan mulai memproses pengembalian dana.',
+                    'created_at' => $refund->diproses_at->format('Y-m-d H:i:s'),
+                ];
+            }
+            if ($refund->selesai_at && in_array($refund->status, [\App\Models\Refund::STATUS_BERHASIL, \App\Models\Refund::STATUS_DITOLAK], true)) {
+                $isOk = $refund->status === \App\Models\Refund::STATUS_BERHASIL;
+                $events[] = [
+                    'id' => 3000000 + (int) $refund->id,
+                    'status_lama' => 'refund_diproses',
+                    'status_baru' => $isOk ? 'refund_berhasil' : 'refund_ditolak',
+                    'aktor' => 'pengelola',
+                    'catatan' => $isOk
+                        ? 'Dana berhasil dikembalikan kepada pembeli.'
+                        : ('Pengajuan refund ditolak' . ($refund->alasan_penolakan ? ': ' . $refund->alasan_penolakan : '.')),
+                    'created_at' => $refund->selesai_at->format('Y-m-d H:i:s'),
+                ];
+            }
+        }
+
+        usort($events, function (array $a, array $b) {
+            return strcmp((string) ($a['created_at'] ?? ''), (string) ($b['created_at'] ?? ''));
+        });
+
+        return array_values($events);
     }
 
     /**
@@ -109,7 +179,7 @@ class PesananController extends Controller
         $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
         $role = (string) $request->attributes->get('auth_role', 'pembeli');
 
-        $query = Pesanan::with(['kurir', 'wilayah', 'metodePembayaran', 'detail'])->orderBy('created_at', 'desc');
+        $query = Pesanan::with(['kurir', 'wilayah', 'metodePembayaran', 'detail', 'pembayaran'])->orderBy('created_at', 'desc');
 
         if ($role === 'pembeli') {
             $query->where('pelanggan_id', $pelangganId);

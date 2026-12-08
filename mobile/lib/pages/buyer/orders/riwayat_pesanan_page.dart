@@ -5,6 +5,7 @@ import '../../../core/motion.dart';
 import '../../../main.dart' show formatAppErrorMessage, SessionPengguna;
 import '../../../providers/orders_provider.dart';
 import '../../../widgets/order_status_badge.dart';
+import '../../auth/login_page.dart';
 import '../cart/cart_page.dart';
 import 'pesanan_saya_page.dart';
 import 'rincian_pesanan_page.dart';
@@ -49,7 +50,16 @@ class RiwayatPesananPageState extends ConsumerState<RiwayatPesananPage> {
             IconButton(icon: const Icon(Icons.local_shipping_outlined), tooltip: 'Pesanan Saya (Aktif)',
                 onPressed: () => Navigator.pushReplacement(context, MaterialPageRoute(builder: (_) => const PesananSayaPage()))),
           IconButton(icon: const AnimatedCartBadgeIcon(), tooltip: 'Keranjang',
-              onPressed: () => AppNav.push(context, const KeranjangPage())),
+              onPressed: () async {
+            if (!SessionPengguna.isLoggedIn) {
+              final ok = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginPage(returnOnSuccess: true)),
+              );
+              if (ok != true || !SessionPengguna.isLoggedIn || !context.mounted) return;
+            }
+            AppNav.push(context, const KeranjangPage());
+          }),
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Segarkan', onPressed: _reload),
         ],
       ),
@@ -124,7 +134,7 @@ class RiwayatPesananPageState extends ConsumerState<RiwayatPesananPage> {
                             alignment: WrapAlignment.end,
                             children: [
                               buildPaymentStatusBadge(order.statusPembayaran),
-                              buildOrderStatusBadge(order.status),
+                              buildOrderStatusBadge(order.displayProcessStatus),
                             ],
                           ),
                         ),

@@ -5,6 +5,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/layanan_api.dart';
 import '../api/models/order.dart';
+import '../core/offline_cache.dart';
+import '../core/session.dart';
 import 'admin_orders_provider.dart';
 
 // ---------------------------------------------------------------------------
@@ -13,11 +15,18 @@ import 'admin_orders_provider.dart';
 class PesananSayaNotifier extends AsyncNotifier<List<Order>> {
   @override
   Future<List<Order>> build() async {
+    if (!SessionPengguna.isLoggedIn || OfflineCache.activeUserScope == null) {
+      return const [];
+    }
     final all = await LayananApi().fetchPesanan();
     return all.where((o) => o.status != 'selesai').toList();
   }
 
   Future<void> refresh() async {
+    if (!SessionPengguna.isLoggedIn || OfflineCache.activeUserScope == null) {
+      state = const AsyncData([]);
+      return;
+    }
     state = await AsyncValue.guard(() async {
       final all = await LayananApi().fetchPesanan();
       return all.where((o) => o.status != 'selesai').toList();
@@ -48,11 +57,18 @@ final pesananSayaProvider =
 class RiwayatPesananNotifier extends AsyncNotifier<List<Order>> {
   @override
   Future<List<Order>> build() async {
+    if (!SessionPengguna.isLoggedIn || OfflineCache.activeUserScope == null) {
+      return const [];
+    }
     final all = await LayananApi().fetchPesanan();
     return all.where((o) => o.status == 'selesai').toList();
   }
 
   Future<void> refresh() async {
+    if (!SessionPengguna.isLoggedIn || OfflineCache.activeUserScope == null) {
+      state = const AsyncData([]);
+      return;
+    }
     state = await AsyncValue.guard(() async {
       final all = await LayananApi().fetchPesanan();
       return all.where((o) => o.status == 'selesai').toList();

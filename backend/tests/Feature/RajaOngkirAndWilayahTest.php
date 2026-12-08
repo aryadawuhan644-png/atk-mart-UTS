@@ -126,21 +126,15 @@ class RajaOngkirAndWilayahTest extends TestCase
             ->assertJsonPath('data.berat_total', 20)
             ->assertJsonPath('data.services.0.cost', 12000);
 
-        // 5. End-to-End Checkout dengan alamat tersimpan + anti-manipulasi ongkir/total
-        $kurir = \App\Models\Kurir::firstOrFail();
-        $wilayah = \App\Models\WilayahAntar::firstOrFail();
-        $tarifServer = (int) \App\Models\TarifKurir::where('kurir_id', $kurir->id)
-            ->where('wilayah_id', $wilayah->id)
-            ->value('tarif');
-
+        // 5. End-to-End Checkout dengan alamat tersimpan + anti-manipulasi ongkir/total (wajib RajaOngkir)
         $checkoutRes = $this->postJson('/api/checkout', [
             'nama_penerima' => 'Nama Palsu',
             'alamat' => 'Alamat Palsu',
             'kota' => 'KOTA MALANG',
-            'wilayah_id' => $wilayah->id,
-            'kurir_id' => $kurir->id,
             'metode_pembayaran' => 'tunai_di_tempat',
             'alamat_id' => $alamatId,
+            'rajaongkir_courier' => 'jne',
+            'rajaongkir_service' => 'REG',
             'ongkos_kirim' => 1, // Manipulasi dari klien (harus diabaikan)
             'total' => 1,        // Manipulasi dari klien (harus diabaikan)
         ], [
@@ -150,13 +144,14 @@ class RajaOngkirAndWilayahTest extends TestCase
 
         $pesananId = $checkoutRes->json('data.pesanan_id');
         $this->assertEquals(10000, $checkoutRes->json('data.subtotal'));
-        $this->assertEquals($tarifServer, $checkoutRes->json('data.ongkos_kirim'));
-        $this->assertEquals(10000 + $tarifServer, $checkoutRes->json('data.total'));
+        $this->assertEquals(12000, $checkoutRes->json('data.ongkos_kirim'));
+        $this->assertEquals(22000, $checkoutRes->json('data.total'));
 
-        // Verifikasi detail & riwayat pesanan menampilkan snapshot alamat
+        // Verifikasi detail & riwayat pesanan menampilkan snapshot alamat & kurir RajaOngkir
         $this->getJson("/api/pesanan/$pesananId", ['Authorization' => "Bearer $token"])
             ->assertStatus(200)
-            ->assertJsonPath('data.nama_penerima', 'Budi');
+            ->assertJsonPath('data.nama_penerima', 'Budi')
+            ->assertJsonPath('data.kurir.nama', 'JNE REG');
     }
 
     public function test_rajaongkir_api_failure_returns_502_without_fake_cost(): void

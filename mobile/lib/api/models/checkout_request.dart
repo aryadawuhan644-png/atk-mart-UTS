@@ -5,8 +5,8 @@ class CheckoutRequest {
   final String namaPenerima;
   final String alamat;
   final String kota;
-  final int wilayahId;
-  final int kurirId;
+  final int? wilayahId;
+  final int? kurirId;
   final String metodePembayaran;
   final int? alamatId;
   final String? rajaongkirCourier;
@@ -17,8 +17,8 @@ class CheckoutRequest {
     required this.namaPenerima,
     required this.alamat,
     required this.kota,
-    required this.wilayahId,
-    required this.kurirId,
+    this.wilayahId,
+    this.kurirId,
     required this.metodePembayaran,
     this.alamatId,
     this.rajaongkirCourier,
@@ -31,10 +31,10 @@ class CheckoutRequest {
       'nama_penerima': namaPenerima,
       'alamat': alamat,
       'kota': kota,
-      'wilayah_id': wilayahId,
-      'kurir_id': kurirId,
       'metode_pembayaran': metodePembayaran,
     };
+    if (wilayahId != null) map['wilayah_id'] = wilayahId;
+    if (kurirId != null) map['kurir_id'] = kurirId;
     if (alamatId != null) {
       map['alamat_id'] = alamatId;
     }

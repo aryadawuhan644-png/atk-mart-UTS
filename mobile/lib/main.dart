@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'admin_preferences.dart';
+import 'widgets/offline_banner.dart';
 import 'api/api_config.dart';
 import 'providers/auth_provider.dart';
 import 'api/layanan_api.dart';
@@ -192,6 +193,12 @@ class AtkMartApp extends StatelessWidget {
       builder: (context, themeMode, _) => MaterialApp(
         title: 'ATK Mart',
         debugShowCheckedModeBanner: false,
+        builder: (context, child) => Column(
+          children: [
+            const OfflineBanner(),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        ),
         theme: AppTheme.light,
         darkTheme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
@@ -365,13 +372,19 @@ final ValueNotifier<int> produkUpdateNotifier = ValueNotifier<int>(0);
 // ---------------------------------------------------------------------------
 String formatAppErrorMessage(Object error) {
   if (error is NetworkException) {
-    return 'Gagal terhubung ke server ATK Mart Aoen.\nPastikan backend Laravel berjalan dan koneksi internet aktif.';
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
   }
   if (error is RequestTimeoutException) {
-    return 'Permintaan ke server melebihi batas waktu (15 detik). Silakan coba lagi.';
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Permintaan ke server melebihi batas waktu (15 detik). Silakan coba lagi.';
   }
   if (error is UnauthorizedException) {
-    return 'Sesi tidak sah. Token autentikasi tidak valid atau belum diatur.';
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Sesi tidak sah. Token autentikasi tidak valid atau belum diatur.';
   }
   if (error is ForbiddenException) {
     return 'Akses ditolak: Anda tidak memiliki wewenang untuk tindakan ini.';

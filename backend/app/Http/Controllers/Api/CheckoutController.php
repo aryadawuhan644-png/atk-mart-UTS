@@ -45,12 +45,12 @@ class CheckoutController extends Controller
             'nama_penerima' => 'required|string|max:255',
             'alamat' => 'required|string|max:500',
             'kota' => 'required|string|max:100',
-            'wilayah_id' => 'required|integer|exists:wilayah_antar,id',
-            'kurir_id' => 'required|integer|exists:kurir,id',
+            'wilayah_id' => 'nullable|integer|exists:wilayah_antar,id',
+            'kurir_id' => 'nullable|integer|exists:kurir,id',
             'metode_pembayaran' => 'required|string|max:50',
-            'alamat_id' => 'nullable|integer|exists:alamat_pengiriman,id',
-            'rajaongkir_courier' => 'nullable|string|max:50',
-            'rajaongkir_service' => 'nullable|string|max:100',
+            'alamat_id' => 'required|integer|exists:alamat_pengiriman,id',
+            'rajaongkir_courier' => 'required|string|max:50',
+            'rajaongkir_service' => 'required|string|max:100',
             'item_ids' => 'nullable|array',
             'item_ids.*' => 'integer|exists:keranjang,id',
         ]);
@@ -79,8 +79,9 @@ class CheckoutController extends Controller
             'nama_penerima' => $validated['nama_penerima'],
             'alamat' => $validated['alamat'],
             'kota' => $validated['kota'],
-            'wilayah_id' => (int) $validated['wilayah_id'],
-            'kurir_id' => (int) $validated['kurir_id'],
+            'alamat_id' => (int) $validated['alamat_id'],
+            'rajaongkir_courier' => strtolower((string) $validated['rajaongkir_courier']),
+            'rajaongkir_service' => strtoupper((string) $validated['rajaongkir_service']),
             'metode_pembayaran' => (string) $validated['metode_pembayaran'],
         ];
         if (isset($validated['item_ids'])) {
@@ -122,35 +123,57 @@ class CheckoutController extends Controller
         }
 
         // 3. Validasi wilayah Malang (Aturan domain TIM T3 / Section 14)
-        $wilayah = WilayahAntar::where('id', $validated['wilayah_id'])->where('aktif', true)->first();
-        if (!$wilayah || $wilayah->kota !== 'Kota Malang' || stripos($validated['kota'], 'Malang') === false) {
+        if (stripos($validated['kota'], 'Malang') === false) {
             return response()->json([
                 'status' => 'gagal',
                 'code' => '422',
                 'message' => 'Pengiriman di luar wilayah Kota Malang tidak didukung',
                 'errors' => [
-                    'wilayah_id' => ['Wilayah pengiriman di luar cakupan Kota Malang.'],
+                    'alamat_id' => ['Wilayah pengiriman di luar cakupan Kota Malang.'],
                 ],
             ], 422);
         }
 
-        // 4. Validasi ketersediaan kurir & tarif
-        $tarifRecord = TarifKurir::where('kurir_id', $validated['kurir_id'])
-            ->where('wilayah_id', $validated['wilayah_id'])
-            ->first();
+        // 4. Hitung ulang ongkir dari RajaOngkir (tanpa fallback ke tarif manual, nominal dari klien diabaikan)
+        $rajaOngkir = app(\App\Services\RajaOngkirService::class);
+        $courierCode = strtolower(trim((string) $validated['rajaongkir_courier']));
+        $serviceCode = strtoupper(trim((string) $validated['rajaongkir_service']));
+        try {
+            $cartForQuote = Keranjang::with('produk')->where('pelanggan_id', $pelangganId);
+            if (!empty($validated['item_ids'])) {
+                $cartForQuote->whereIn('id', $validated['item_ids']);
+            }
+            $beratTotal = $rajaOngkir->cartWeightGrams($cartForQuote->get());
+            $destinationId = $rajaOngkir->ensureDestinationId($alamatDipilih);
+            $services = $rajaOngkir->calculateDomesticCost(
+                $rajaOngkir->resolveStoreOriginId(),
+                $destinationId,
+                $beratTotal,
+                $courierCode
+            );
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '502',
+                'message' => 'Ongkir tidak dapat dihitung: ' . $e->getMessage(),
+                'data' => null,
+            ], 502);
+        }
 
-        if (!$tarifRecord) {
+        $layanan = $rajaOngkir->findService($services, $courierCode, $serviceCode);
+        if (!$layanan) {
             return response()->json([
                 'status' => 'gagal',
                 'code' => '422',
-                'message' => 'Tarif kurir untuk wilayah yang dipilih tidak tersedia',
+                'message' => 'Layanan pengiriman yang dipilih tidak tersedia untuk alamat dan berat saat ini. Silakan pilih ulang layanan.',
                 'errors' => [
-                    'kurir_id' => ['Kombinasi kurir dan wilayah pengiriman tidak memiliki tarif aktif.'],
+                    'rajaongkir_service' => ['Layanan tidak ditemukan pada hasil RajaOngkir.'],
                 ],
             ], 422);
         }
 
-        $ongkosKirim = (int) $tarifRecord->tarif;
+        $ongkosKirim = (int) ($layanan['cost'] ?? 0);
+        $estimasiPengiriman = isset($layanan['etd']) ? (string) $layanan['etd'] : null;
 
         // 5. Validasi metode pembayaran
         $metode = MetodePembayaran::where('kode', $validated['metode_pembayaran'])->first();
@@ -167,7 +190,7 @@ class CheckoutController extends Controller
 
         // 6. Transaksi Checkout Atomik
         try {
-            $pesanan = DB::transaction(function () use ($pelangganId, $validated, $wilayah, $metode, $ongkosKirim, $kunci, $hashPermintaan) {
+            $pesanan = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan) {
                 // Kunci baris keranjang (hanya item_ids jika dipilih, atau semua jika tidak ditentukan)
                 $cartQuery = Keranjang::where('pelanggan_id', $pelangganId);
                 if (!empty($validated['item_ids'])) {
@@ -269,16 +292,18 @@ class CheckoutController extends Controller
                     'nama_penerima' => $validated['nama_penerima'],
                     'alamat' => $validated['alamat'],
                     'kota' => $validated['kota'],
-                    'wilayah_id' => $wilayah->id,
-                    'kurir_id' => $validated['kurir_id'],
+                    'wilayah_id' => null,
+                    'kurir_id' => null,
                     'metode_pembayaran_id' => $metode->id,
                     'subtotal' => $subtotal,
                     'ongkos_kirim' => $ongkosKirim,
                     'total' => $total,
-                    'rajaongkir_courier' => $validated['rajaongkir_courier'] ?? null,
-                    'rajaongkir_service' => $validated['rajaongkir_service'] ?? null,
-                    'latitude' => isset($alamatDipilih) ? $alamatDipilih->latitude : null,
-                    'longitude' => isset($alamatDipilih) ? $alamatDipilih->longitude : null,
+                    'rajaongkir_courier' => $courierCode,
+                    'rajaongkir_service' => $serviceCode,
+                    'estimasi_pengiriman' => $estimasiPengiriman,
+                    'berat_total' => $beratTotal,
+                    'latitude' => $alamatDipilih->latitude,
+                    'longitude' => $alamatDipilih->longitude,
                     'status' => $initialStatus,
                     'status_pembayaran' => Pembayaran::STATUS_MENUNGGU_PEMBAYARAN,
                 ]);

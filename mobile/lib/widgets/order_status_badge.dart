@@ -34,6 +34,13 @@ Widget buildOrderStatusBadge(String status) {
       text = const Color(0xFF0B2342);
       label = 'DIBAYAR';
       break;
+    case 'direfund':
+    case 'refund_berhasil':
+      bg = const Color(0xFFF0FDFA);
+      border = const Color(0xFF99F6E4);
+      text = const Color(0xFF0F766E);
+      label = 'REFUND BERHASIL';
+      break;
     case 'diproses':
       bg = const Color(0xFFEAF0F7);
       border = const Color(0xFF93C5FD);

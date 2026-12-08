@@ -69,8 +69,11 @@
                             </td>
                             <td class="px-4 py-3">{{ $p->nama_penerima }}</td>
                             <td class="px-4 py-3">{{ $p->metodePembayaran?->nama ?? '-' }}</td>
-                            <td class="px-4 py-3">{{ strtoupper($p->status_pembayaran ?? 'belum_dibayar') }}</td>
-                            <td class="px-4 py-3">{{ strtoupper($p->status) }}</td>
+                            @php
+                                $isRefunded = ($p->status_pembayaran ?? '') === 'direfund' || ($p->pembayaran?->status_refund ?? '') === 'berhasil';
+                            @endphp
+                            <td class="px-4 py-3">{{ $isRefunded ? 'REFUND BERHASIL' : strtoupper($p->status_pembayaran ?? 'belum_dibayar') }}</td>
+                            <td class="px-4 py-3">{{ $isRefunded ? 'REFUND BERHASIL' : strtoupper($p->status) }}</td>
                             <td class="px-4 py-3 font-semibold">Rp {{ number_format($p->total, 0, ',', '.') }}</td>
                         </tr>
                     @empty

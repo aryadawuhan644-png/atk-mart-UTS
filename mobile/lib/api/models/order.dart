@@ -74,6 +74,7 @@ class Order {
   final String nomorPesanan;
   final String status;
   final String? statusPembayaran;
+  final String? statusProsesTampilan;
   final int subtotal;
   final int ongkosKirim;
   final int total;
@@ -95,11 +96,19 @@ class Order {
   final List<OrderItem>? items;
   final List<StatusHistory>? riwayatStatus;
 
+  String get displayProcessStatus =>
+      (statusPembayaran == 'direfund' ||
+              statusRefund == 'berhasil' ||
+              statusProsesTampilan == 'refund_berhasil')
+          ? 'refund_berhasil'
+          : status;
+
   const Order({
     required this.id,
     required this.nomorPesanan,
     required this.status,
     this.statusPembayaran,
+    this.statusProsesTampilan,
     required this.subtotal,
     required this.ongkosKirim,
     required this.total,
@@ -158,6 +167,7 @@ class Order {
       nomorPesanan: (json['nomor_pesanan'] as String?) ?? '',
       status: status,
       statusPembayaran: statusPembayaran,
+      statusProsesTampilan: json['status_proses_tampilan']?.toString(),
       statusRefund: json['status_refund']?.toString(),
       subtotal: (json['subtotal'] as num?)?.toInt() ?? 0,
       ongkosKirim: (json['ongkos_kirim'] as num?)?.toInt() ?? 0,

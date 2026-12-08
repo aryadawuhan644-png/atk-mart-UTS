@@ -52,6 +52,8 @@ class OngkirController extends Controller
         $validated = $request->validate([
             'alamat_id' => ['required', 'integer', 'exists:alamat_pengiriman,id'],
             'courier' => ['nullable', 'string', 'max:100'],
+            'item_ids' => ['nullable', 'array'],
+            'item_ids.*' => ['integer'],
         ]);
 
         $user = $request->user();
@@ -69,18 +71,11 @@ class OngkirController extends Controller
             ], 404);
         }
 
-        if (!$alamat->rajaongkir_destination_id) {
-            return response()->json([
-                'status' => 'gagal',
-                'code' => '422',
-                'message' => 'Alamat belum memiliki ID tujuan RajaOngkir yang valid',
-                'data' => null,
-            ], 422);
+        $itemsQuery = Keranjang::with('produk')->where('pelanggan_id', $pelanggan->id);
+        if (!empty($validated['item_ids'])) {
+            $itemsQuery->whereIn('id', $validated['item_ids']);
         }
-
-        $items = Keranjang::with('produk')
-            ->where('pelanggan_id', $pelanggan->id)
-            ->get();
+        $items = $itemsQuery->get();
 
         if ($items->isEmpty()) {
             return response()->json([
@@ -91,25 +86,25 @@ class OngkirController extends Controller
             ], 422);
         }
 
-        $beratTotal = 0;
-        foreach ($items as $item) {
-            if ($item->produk->berat === null || $item->produk->berat <= 0) {
-                return response()->json([
-                    'status' => 'gagal',
-                    'code' => '422',
-                    'message' => "Produk '{$item->produk->nama}' belum memiliki data berat (gram).",
-                    'data' => null,
-                ], 422);
-            }
-            $beratTotal += ((int) $item->produk->berat) * ((int) $item->jumlah);
+        try {
+            $beratTotal = $this->rajaOngkir->cartWeightGrams($items);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '422',
+                'message' => $e->getMessage(),
+                'data' => null,
+            ], 422);
         }
 
         try {
+            $resolved = $this->rajaOngkir->resolveAddressDestination($alamat);
+            $destinationId = $resolved['destination_id'];
             $originId = $this->rajaOngkir->resolveStoreOriginId();
             $courier = $validated['courier'] ?? 'jne:pos:tiki:sicepat:jnt';
             $services = $this->rajaOngkir->calculateDomesticCost(
                 $originId,
-                (int) $alamat->rajaongkir_destination_id,
+                $destinationId,
                 $beratTotal,
                 $courier
             );
@@ -120,7 +115,11 @@ class OngkirController extends Controller
                 'message' => 'Perhitungan ongkir berhasil',
                 'data' => [
                     'origin_id' => $originId,
-                    'destination_id' => (int) $alamat->rajaongkir_destination_id,
+                    'destination_id' => $destinationId,
+                    'destination_source' => $resolved['source'],
+                    'latitude' => $resolved['latitude'],
+                    'longitude' => $resolved['longitude'],
+                    'geocoded' => $resolved['geocoded'],
                     'berat_total' => $beratTotal,
                     'services' => $services,
                 ],

@@ -1,14 +1,15 @@
-﻿// ignore_for_file: use_build_context_synchronously
+// ignore_for_file: use_build_context_synchronously
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 import '../../../api/layanan_api.dart';
+import '../../../core/connectivity_state.dart';
 import '../../../api/models/alamat_pengiriman.dart';
 import '../../../api/models/checkout_request.dart';
 import '../profile/alamat_list_page.dart';
-import '../../../api/models/kurir.dart';
 import '../../../main.dart'
     show formatAppErrorMessage, SessionPengguna, AlamatTersimpan;
+import '../../../providers/alamat_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/checkout_provider.dart';
 import '../orders/rincian_pesanan_page.dart';
@@ -48,8 +49,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
   late final String _idempotencyKey;
 
-  WilayahItem? _selectedWilayah;
-  KurirItem? _selectedKurir;
+  List<Map<String, dynamic>> _rajaOngkirServices = const [];
+  Map<String, dynamic>? _selectedRajaOngkirService;
+  bool _isLoadingRajaOngkir = false;
+  String? _rajaOngkirError;
+  int _rajaOngkirRequestId = 0;
   String _metodePembayaran = 'tunai_di_tempat';
   final ValueNotifier<AlamatPengiriman?> _selectedAlamatNotifier = ValueNotifier<AlamatPengiriman?>(null);
 
@@ -75,6 +79,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         ref.read(cartProvider.notifier).loadKeranjang();
       }
       _fetchRingkasanServer();
+      _initAlamatOtomatis();
     });
   }
 
@@ -89,13 +94,91 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
   void _fetchRingkasanServer() {
     ref.read(checkoutProvider.notifier).fetchSummary(
-          kurirId: _selectedKurir?.id,
-          wilayahId: _selectedWilayah?.id,
           itemIds: widget.selectedItemIds,
         );
   }
 
+  int? get _ongkirRajaOngkir =>
+      (_selectedRajaOngkirService?['cost'] as num?)?.toInt();
+
+  void _applyAlamat(AlamatPengiriman alamat) {
+    _selectedAlamatNotifier.value = alamat;
+    _fetchRajaOngkirForAlamat(alamat.id);
+  }
+
+  Future<void> _initAlamatOtomatis() async {
+    if (_selectedAlamatNotifier.value != null) return;
+    try {
+      final list = await ref.read(alamatProvider.future);
+      if (!mounted || list.isEmpty || _selectedAlamatNotifier.value != null) {
+        return;
+      }
+      final alamat = list.firstWhere((a) => a.isDefault, orElse: () => list.first);
+      _namaController.text = alamat.namaPenerima;
+      _alamatController.text =
+          '${alamat.alamatLengkap}, ${alamat.kecamatan} ${alamat.kodePos}';
+      _kotaController.text = alamat.kota;
+      _applyAlamat(alamat);
+    } catch (_) {
+      // Pembeli tetap bisa memilih alamat secara manual.
+    }
+  }
+
+  Future<void> _fetchRajaOngkirForAlamat(int alamatId) async {
+    if (ConnectivityState.isOffline) {
+      setState(() {
+        _isLoadingRajaOngkir = false;
+        _rajaOngkirServices = const [];
+        _selectedRajaOngkirService = null;
+        _rajaOngkirError =
+            'Mode Offline â€” Koneksi internet diperlukan untuk menghitung ongkir RajaOngkir dan melakukan checkout.';
+      });
+      return;
+    }
+    final requestId = ++_rajaOngkirRequestId;
+    setState(() {
+      _isLoadingRajaOngkir = true;
+      _rajaOngkirError = null;
+      _rajaOngkirServices = const [];
+      _selectedRajaOngkirService = null;
+    });
+    try {
+      final res = await LayananApi().calculateRajaOngkir(
+        alamatId: alamatId,
+        itemIds: widget.selectedItemIds,
+      );
+      if (!mounted || requestId != _rajaOngkirRequestId) return;
+      final services = (res['services'] as List<dynamic>? ?? [])
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList()
+        ..sort((a, b) => ((a['cost'] as num?) ?? 0).compareTo((b['cost'] as num?) ?? 0));
+      setState(() {
+        _rajaOngkirServices = services;
+        _selectedRajaOngkirService = services.isNotEmpty ? services.first : null;
+        _rajaOngkirError =
+            services.isEmpty ? 'Tidak ada layanan pengiriman untuk alamat ini.' : null;
+        _isLoadingRajaOngkir = false;
+      });
+    } catch (e) {
+      if (!mounted || requestId != _rajaOngkirRequestId) return;
+      setState(() {
+        _rajaOngkirError = formatAppErrorMessage(e);
+        _isLoadingRajaOngkir = false;
+      });
+    }
+  }
   Future<void> _submitCheckout() async {
+    if (ConnectivityState.isOffline) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Koneksi internet diperlukan untuk menghitung ongkir dan melakukan checkout.'),
+          backgroundColor: Color(0xFFB91C1C),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     final checkoutState = ref.read(checkoutProvider);
     if (checkoutState.isSubmitting) return;
 
@@ -103,32 +186,35 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       return;
     }
 
-    if (_selectedWilayah == null) {
-      final wList = ref.read(kurirListProvider).value?.wilayah ?? [];
-      if (wList.isNotEmpty) _selectedWilayah = wList.first;
-    }
-    if (_selectedWilayah == null) {
+    if (_selectedAlamatNotifier.value == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Silakan pilih wilayah pengiriman.'),
+          content: Text('Silakan pilih alamat pengiriman.'),
           backgroundColor: Color(0xFFB91C1C),
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
-
-    if (_selectedKurir == null) {
+    if (_isLoadingRajaOngkir) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Silakan pilih kurir pengiriman.'),
+          content: Text('Ongkir sedang dihitung, mohon tunggu sebentar.'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+    if (_selectedRajaOngkirService == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Silakan pilih layanan pengiriman RajaOngkir.'),
           backgroundColor: Color(0xFFB91C1C),
           behavior: SnackBarBehavior.floating,
         ),
       );
       return;
     }
-
     if (checkoutState.summary == null ||
         checkoutState.summary!.items.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -148,10 +234,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         namaPenerima: _namaController.text.trim(),
         alamat: _alamatController.text.trim(),
         kota: _kotaController.text.trim(),
-        wilayahId: _selectedWilayah!.id,
-        kurirId: _selectedKurir!.id,
         metodePembayaran: _metodePembayaran,
         alamatId: _selectedAlamatNotifier.value?.id,
+        rajaongkirCourier: (_selectedRajaOngkirService?['code'] ?? _selectedRajaOngkirService?['courier'])?.toString(),
+        rajaongkirService: _selectedRajaOngkirService?['service']?.toString(),
         itemIds: widget.selectedItemIds,
       );
 
@@ -245,8 +331,8 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
 
   @override
   Widget build(BuildContext context) {
-    final kurirAsync = ref.watch(kurirListProvider);
     final checkoutState = ref.watch(checkoutProvider);
+    final isOffline = ConnectivityState.isOffline;
     final fieldErrors = checkoutState.fieldErrors;
 
     return Scaffold(
@@ -267,46 +353,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
           ],
         ),
       ),
-      body: kurirAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (error, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.error_outline,
-                    size: 48, color: Color(0xFFB91C1C)),
-                const SizedBox(height: 12),
-                Text(
-                  'Gagal memuat opsi kurir dan wilayah:\n${formatAppErrorMessage(error)}',
-                  textAlign: TextAlign.center,
-                  style:
-                      const TextStyle(fontSize: 14, color: Color(0xFF172033)),
-                ),
-                const SizedBox(height: 16),
-                ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF0B2342),
-                    foregroundColor: Colors.white,
-                  ),
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Coba Lagi'),
-                  onPressed: () {
-                    ref.invalidate(kurirListProvider);
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-        data: (kurirData) {
-          final wilayahList = kurirData.wilayah;
-          if (_selectedWilayah == null && wilayahList.isNotEmpty) {
-            _selectedWilayah = wilayahList.first;
-          }
-          final kurirList = kurirData.kurir;
-
+      body: ValueListenableBuilder<bool>(
+        valueListenable: ConnectivityState.isOfflineNotifier,
+        builder: (context, offlineNow, _) {
           return Form(
             key: _formKey,
             child: Center(
@@ -342,7 +391,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                   ),
                                 );
                                 if (picked != null) {
-                                  _selectedAlamatNotifier.value = picked;
+                                  _applyAlamat(picked);
                                   _namaController.text = picked.namaPenerima;
                                   _alamatController.text =
                                       '${picked.alamatLengkap}, ${picked.kecamatan} ${picked.kodePos}';
@@ -490,42 +539,90 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                           ),
                           child: Column(
                             children: [
-                              DropdownButtonFormField<KurirItem>(
-                                isExpanded: true,
-                                initialValue: _selectedKurir,
-                                decoration: InputDecoration(
-                                  labelText: 'Pilih Layanan Kurir *',
-                                  prefixIcon: const Icon(
-                                      Icons.local_shipping_outlined),
-                                  border: const OutlineInputBorder(),
-                                  errorText: fieldErrors['kurir_id'],
-                                ),
-                                items: kurirList.map((k) {
-                                  return DropdownMenuItem<KurirItem>(
-                                    value: k,
-                                    child: Text(
-                                      k.deskripsi != null &&
-                                              k.deskripsi!.isNotEmpty
-                                          ? '${k.nama} (${k.deskripsi})'
-                                          : k.nama,
-                                      overflow: TextOverflow.ellipsis,
-                                      maxLines: 1,
+                              if (_isLoadingRajaOngkir)
+                                const Padding(
+                                  padding: EdgeInsets.symmetric(vertical: 12),
+                                  child: Row(
+                                    children: [
+                                      SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      ),
+                                      SizedBox(width: 10),
+                                      Text('Menghitung ongkir RajaOngkir...'),
+                                    ],
+                                  ),
+                                )
+                              else if (_rajaOngkirError != null)
+                                Container(
+                                  width: double.infinity,
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFFFF0F0),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0xFFB91C1C).withValues(alpha: 0.3),
                                     ),
-                                  );
-                                }).toList(),
-                                onChanged: (val) {
-                                  setState(() {
-                                    _selectedKurir = val;
-                                  });
-                                  ref
-                                      .read(checkoutProvider.notifier)
-                                      .clearFieldError('kurir_id');
-                                  _fetchRingkasanServer();
-                                },
-                                validator: (val) =>
-                                    val == null ? 'Kurir wajib dipilih' : null,
-                              ),
-                            ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _rajaOngkirError!,
+                                        style: const TextStyle(color: Color(0xFFB91C1C), fontSize: 13),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      TextButton.icon(
+                                        onPressed: _selectedAlamatNotifier.value == null
+                                            ? null
+                                            : () => _fetchRajaOngkirForAlamat(
+                                                _selectedAlamatNotifier.value!.id),
+                                        icon: const Icon(Icons.refresh, size: 16),
+                                        label: const Text('Hitung ulang ongkir'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              else if (_rajaOngkirServices.isNotEmpty)
+                                DropdownButtonFormField<Map<String, dynamic>>(
+                                  key: ValueKey(identityHashCode(_rajaOngkirServices)),                                  isExpanded: true,
+                                  initialValue: _selectedRajaOngkirService,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Pilih Layanan Kurir (RajaOngkir) *',
+                                    prefixIcon: Icon(Icons.local_shipping_outlined),
+                                    border: OutlineInputBorder(),
+                                  ),
+                                  items: _rajaOngkirServices.map((svc) {
+                                    final courier = (svc['code'] ?? svc['courier'] ?? '').toString().toUpperCase();
+                                    final service = (svc['service'] ?? '').toString();
+                                    final etd = (svc['etd'] ?? '').toString();
+                                    final cost = (svc['cost'] as num?)?.toInt() ?? 0;
+                                    final etdText = etd.isNotEmpty ? ' ($etd)' : '';
+                                    return DropdownMenuItem<Map<String, dynamic>>(
+                                      value: svc,
+                                      child: Text(
+                                        '$courier $service$etdText - ${_formatRupiah(cost)}',
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                      ),
+                                    );
+                                  }).toList(),
+                                  onChanged: (val) {
+                                    setState(() {
+                                      _selectedRajaOngkirService = val;
+                                    });
+                                  },
+                                  validator: (val) =>
+                                      val == null ? 'Layanan kurir wajib dipilih' : null,
+                                )
+                              else
+                                Text(
+                                  _selectedAlamatNotifier.value == null
+                                      ? 'Pilih alamat pengiriman terlebih dahulu untuk melihat ongkir RajaOngkir.'
+                                      : 'Layanan pengiriman belum tersedia.',
+                                  style: const TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                                ),                            ],
                           ),
                         ),
                         const SizedBox(height: 16),
@@ -800,30 +897,19 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                                   color: Color(0xFF6B7280)),
                                             ),
                                             Text(
-                                              checkoutState.summary
-                                                          ?.ongkosKirim !=
-                                                      null
-                                                  ? _formatRupiah(
-                                                      checkoutState.summary!
-                                                          .ongkosKirim!)
-                                                  : (_selectedWilayah !=
-                                                              null &&
-                                                          _selectedKurir !=
-                                                              null
-                                                      ? 'Memuat...'
-                                                      : 'Pilih kurir & wilayah'),
+                                              _isLoadingRajaOngkir
+                                                  ? 'Menghitung...'
+                                                  : (_ongkirRajaOngkir != null
+                                                      ? _formatRupiah(_ongkirRajaOngkir!)
+                                                      : 'Pilih alamat & layanan'),
                                               style: TextStyle(
                                                 fontSize: 14,
                                                 fontWeight: FontWeight.w600,
-                                                color: checkoutState
-                                                            .summary
-                                                            ?.ongkosKirim !=
-                                                        null
+                                                color: _ongkirRajaOngkir != null
                                                     ? const Color(0xFF172033)
                                                     : const Color(0xFF6B7280),
                                               ),
-                                            ),
-                                          ],
+                                            ),                                          ],
                                         ),
                                         const Divider(
                                             height: 20,
@@ -842,11 +928,8 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                             ),
                                             Text(
                                               _formatRupiah(
-                                                checkoutState
-                                                        .summary?.total ??
-                                                    checkoutState.summary
-                                                        ?.subtotal ??
-                                                    0,
+                                                (checkoutState.summary?.subtotal ?? 0) +
+                                                    (_ongkirRajaOngkir ?? 0),
                                               ),
                                               style: const TextStyle(
                                                 fontSize: 18,
@@ -890,7 +973,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                           shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12)),
                         ),
-                        onPressed: checkoutState.isSubmitting
+                        onPressed: (checkoutState.isSubmitting || isOffline || offlineNow)
                             ? null
                             : _submitCheckout,
                         child: checkoutState.isSubmitting

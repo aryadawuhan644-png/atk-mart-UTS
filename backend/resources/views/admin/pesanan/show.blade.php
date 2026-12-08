@@ -8,10 +8,13 @@
             <div class="font-semibold text-base mb-2">Informasi Pengiriman & Pembayaran</div>
             <div>Penerima: <strong>{{ $pesanan->nama_penerima }}</strong></div>
             <div>Alamat: {{ $pesanan->alamat }}, {{ $pesanan->kota }}</div>
-            <div>Kurir: {{ $pesanan->kurir?->nama ?? '-' }}</div>
+            <div>Kurir: {{ $pesanan->kurir?->nama ?? trim(strtoupper((string) $pesanan->rajaongkir_courier) . ' ' . (string) $pesanan->rajaongkir_service) ?: '-' }}</div>
             <div>Metode Pembayaran: {{ $pesanan->metodePembayaran?->nama ?? '-' }}</div>
-            <div>Status Pembayaran: <strong>{{ strtoupper($pesanan->status_pembayaran ?? 'belum_dibayar') }}</strong></div>
-            <div>Status Proses: <strong>{{ strtoupper($pesanan->status) }}</strong></div>
+            @php
+                $isRefunded = ($pesanan->status_pembayaran ?? '') === 'direfund' || ($pesanan->pembayaran?->status_refund ?? '') === 'berhasil';
+            @endphp
+            <div>Status Pembayaran: <strong>{{ $isRefunded ? 'REFUND BERHASIL' : strtoupper($pesanan->status_pembayaran ?? 'belum_dibayar') }}</strong></div>
+            <div>Status Proses: <strong>{{ $isRefunded ? 'REFUND BERHASIL' : strtoupper($pesanan->status) }}</strong></div>
         </div>
 
         <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
@@ -61,8 +64,15 @@
                 if ($belumLunasNonCod) {
                     $allowedNext = array_values(array_filter($allowedNext, fn ($s) => $s === 'dibatalkan'));
                 }
+                if ($isRefunded) {
+                    $allowedNext = [];
+                }
             @endphp
-            @if ($belumLunasNonCod)
+            @if ($isRefunded)
+                <div class="mb-3 rounded-xl bg-teal-50 border border-teal-200 px-3 py-2 text-xs text-teal-800">
+                    Transaksi ini sudah selesai direfund (<strong>REFUND BERHASIL</strong>). Tidak ada aksi lanjutan.
+                </div>
+            @elseif ($belumLunasNonCod)
                 <div class="mb-3 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-800">
                     Pesanan belum dibayar. Menunggu pembayaran terverifikasi sebelum dapat diproses, dikirim, atau diselesaikan.
                 </div>

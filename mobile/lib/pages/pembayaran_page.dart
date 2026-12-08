@@ -1,8 +1,12 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
 
+import '../api/api_config.dart';
 import '../api/models/pembayaran_model.dart';
+import '../api/token_storage.dart';
 import '../providers/pembayaran_provider.dart';
 
 class PembayaranPage extends ConsumerWidget {
@@ -42,33 +46,165 @@ class PembayaranPage extends ConsumerWidget {
           children: [
             _StatusSummaryCard(data: data),
             const SizedBox(height: 16),
+            if (data.status == 'direfund' || data.statusRefund == 'berhasil')
+              Container(
+                padding: const EdgeInsets.all(14),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDFA),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0xFF0D9488)),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.check_circle, color: Color(0xFF0D9488)),
+                    SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        'REFUND BERHASIL — Dana telah dikembalikan ke rekening Anda.',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF0F766E),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             if (data.statusPesanan == 'dibatalkan' && data.status == 'dibayar')
               _RefundSectionCard(pesananId: pesananId, data: data),
             if (data.terkunci)
               _LockedBanner(alasan: data.alasanPenolakan),
             if (!data.terkunci && data.alasanPenolakan != null && data.alasanPenolakan!.isNotEmpty)
               _RejectionBanner(alasan: data.alasanPenolakan!),
-            if (data.metodeKode == 'cod')
-              const _CodInfoCard(),
-            if (data.metodeKode == 'transfer_manual' ||
-                data.metodeKode == 'transfer' ||
-                data.metodeKode == 'va' ||
-                data.metodeKode == 'virtual_account')
-              _VirtualAccountCard(
-                pesananId: pesananId,
-                data: data,
-                gatewayConfigured: rekeningAsync.value?.qrisConfigured ?? false,
-              ),
-            if (data.metodeKode == 'qris')
-              _QrisCard(
-                pesananId: pesananId,
-                data: data,
-                qrisConfigured: rekeningAsync.value?.qrisConfigured ?? false,
-              ),
+            if (data.status != 'direfund' && data.statusRefund != 'berhasil') ...[
+              if (data.metodeKode == 'cod')
+                const _CodInfoCard(),
+              if (data.metodeKode == 'transfer_manual' ||
+                  data.metodeKode == 'transfer' ||
+                  data.metodeKode == 'va' ||
+                  data.metodeKode == 'virtual_account')
+                _VirtualAccountCard(
+                  pesananId: pesananId,
+                  data: data,
+                  gatewayConfigured: rekeningAsync.value?.qrisConfigured ?? false,
+                ),
+              if (data.metodeKode == 'qris')
+                _QrisCard(
+                  pesananId: pesananId,
+                  data: data,
+                  qrisConfigured: rekeningAsync.value?.qrisConfigured ?? false,
+                ),
+            ],
+            if (data.status != 'dibayar' &&
+                data.status != 'direfund' &&
+                data.statusRefund != 'berhasil' &&
+                data.statusPesanan != 'dibatalkan' &&
+                data.statusPesanan != 'selesai' &&
+                data.statusPesanan != 'dikirim') ...[
+              const SizedBox(height: 12),
+              _BatalkanPesananButton(pesananId: pesananId),
+            ],
             const SizedBox(height: 16),
             _RiwayatCard(riwayat: data.riwayat),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _BatalkanPesananButton extends ConsumerStatefulWidget {
+  final int pesananId;
+  const _BatalkanPesananButton({required this.pesananId});
+
+  @override
+  ConsumerState<_BatalkanPesananButton> createState() => _BatalkanPesananButtonState();
+}
+
+class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> {
+  bool _isLoading = false;
+
+  Future<void> _cancel() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Batalkan Pesanan'),
+        content: const Text('Apakah Anda yakin ingin membatalkan pesanan ini?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Tidak'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Ya, Batalkan'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isLoading = true);
+    try {
+      final token = await const TokenStorage().readToken();
+      final res = await http.post(
+        Uri.parse('${ApiConfig.baseUrl}/pesanan/${widget.pesananId}/batal'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+          if (token != null) 'Authorization': 'Bearer $token',
+        },
+      );
+      if (res.statusCode < 200 || res.statusCode >= 300) {
+        final body = jsonDecode(res.body);
+        throw Exception(body['message'] ?? 'Gagal membatalkan pesanan');
+      }
+      if (!mounted) return;
+      ref.invalidate(pembayaranProvider(widget.pesananId));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Pesanan berhasil dibatalkan.'),
+          backgroundColor: Color(0xFF16A34A),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal membatalkan pesanan: $e'),
+          backgroundColor: const Color(0xFFDC2626),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 46,
+      child: OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFFDC2626),
+          side: const BorderSide(color: Color(0xFFDC2626)),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        icon: _isLoading
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.cancel_outlined, size: 18),
+        label: Text(
+          _isLoading ? 'Membatalkan...' : 'Batalkan Pesanan',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
+        onPressed: _isLoading ? null : _cancel,
       ),
     );
   }
@@ -82,6 +218,8 @@ class _StatusSummaryCard extends StatelessWidget {
     switch (status) {
       case 'dibayar':
         return const Color(0xFF16A34A);
+      case 'direfund':
+        return const Color(0xFF0D9488);
       case 'menunggu_konfirmasi':
         return const Color(0xFFD97706);
       case 'gagal':

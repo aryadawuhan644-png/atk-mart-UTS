@@ -4,8 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_config.dart';
 import '../api/layanan_api.dart';
 import '../api/token_storage.dart';
+import '../core/connectivity_state.dart';
+import '../core/offline_cache.dart';
 import '../main.dart' show DemoAccount, SessionPengguna, formatAppErrorMessage;
+import 'alamat_provider.dart';
 import 'cart_provider.dart';
+import 'checkout_provider.dart';
+import 'orders_provider.dart';
 
 class AuthUser {
   final int id;
@@ -98,6 +103,7 @@ class AuthNotifier extends Notifier<AuthState> {
   AuthState build() => const AuthState();
 
   void _applySession(AuthUser user, String token) {
+    OfflineCache.setActiveUserScope(user.id.toString());
     ApiConfig.setDemoSession(token: token, role: user.role);
     SessionPengguna.login(user.toDemoAccount(token));
     state = AuthState(
@@ -119,13 +125,32 @@ class AuthNotifier extends Notifier<AuthState> {
 
       ApiConfig.setCustomToken(token);
       final data = await _api.fetchMe();
+      await OfflineCache.saveLastSessionProfile(data);
       final user = AuthUser.fromApiData(data);
       _applySession(user, token);
 
       if (!user.role.contains('pengelola')) {
         await ref.read(cartProvider.notifier).loadKeranjang();
       }
-    } catch (_) {
+    } on UnauthorizedException {
+      await OfflineCache.clearUserCaches();
+      await _storage.deleteToken();
+      SessionPengguna.logout();
+      state = const AuthState(isLoading: false, isInitialized: true);
+    } catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        final token = await _storage.readToken();
+        final cached = await OfflineCache.readLastSessionProfile();
+        if (token != null && token.isNotEmpty && cached != null) {
+          ConnectivityState.markOffline();
+          final user = AuthUser.fromApiData(cached);
+          _applySession(user, token);
+          if (!user.role.contains('pengelola')) {
+            await ref.read(cartProvider.notifier).loadKeranjang();
+          }
+          return;
+        }
+      }
       await _storage.deleteToken();
       SessionPengguna.logout();
       state = const AuthState(isLoading: false, isInitialized: true);
@@ -142,18 +167,30 @@ class AuthNotifier extends Notifier<AuthState> {
       final token = (data['token'] as String?) ?? '';
       final user = AuthUser.fromApiData(data);
 
+      await OfflineCache.saveLastSessionProfile(data);
       await _storage.saveToken(token);
       _applySession(user, token);
+
+      ref.invalidate(pesananSayaProvider);
+      ref.invalidate(riwayatPesananProvider);
+      ref.invalidate(alamatProvider);
+      ref.invalidate(checkoutProvider);
 
       if (!user.role.contains('pengelola')) {
         await ref.read(cartProvider.notifier).loadKeranjang();
       }
       return user;
     } catch (e) {
+      final msg = (e is NetworkException || e is RequestTimeoutException)
+          ? 'Tidak dapat masuk karena perangkat sedang offline. Sambungkan internet untuk login.'
+          : formatAppErrorMessage(e);
       state = state.copyWith(
         isLoading: false,
-        error: formatAppErrorMessage(e),
+        error: msg,
       );
+      if (e is NetworkException || e is RequestTimeoutException) {
+        throw NetworkException(msg);
+      }
       rethrow;
     }
   }
@@ -175,6 +212,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final token = (data['token'] as String?) ?? '';
       final user = AuthUser.fromApiData(data);
 
+      await OfflineCache.saveLastSessionProfile(data);
       await _storage.saveToken(token);
       _applySession(user, token);
 
@@ -190,15 +228,27 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    final loggedOutUserId = state.user?.id.toString() ?? OfflineCache.activeUserScope;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await _api.logout();
     } catch (_) {
       // Tetap lanjutkan pembersihan sesi lokal meski server tidak terjangkau
     } finally {
+      if (loggedOutUserId != null && loggedOutUserId.isNotEmpty) {
+        await OfflineCache.clearUserCaches(userScope: loggedOutUserId);
+      } else {
+        await OfflineCache.clearUserCaches();
+      }
+      OfflineCache.setActiveUserScope(null);
       await _storage.deleteToken();
+      ApiConfig.clearDemoSession();
       SessionPengguna.logout();
       ref.read(cartProvider.notifier).reset();
+      ref.invalidate(pesananSayaProvider);
+      ref.invalidate(riwayatPesananProvider);
+      ref.invalidate(alamatProvider);
+      ref.invalidate(checkoutProvider);
       state = const AuthState(isLoading: false, isInitialized: true);
     }
   }

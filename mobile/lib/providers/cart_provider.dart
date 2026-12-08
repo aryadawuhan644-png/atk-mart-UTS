@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/api_config.dart';
 import '../api/layanan_api.dart';
 import '../api/models/cart_item.dart';
+import '../core/connectivity_state.dart';
 import '../core/motion.dart';
+import '../core/offline_cache.dart';
 import '../core/session.dart';
 
 // ---------------------------------------------------------------------------
@@ -15,12 +17,14 @@ class CartState {
   final KeranjangData? data;
   final bool isLoading;
   final bool isProcessing;
+  final bool hasPendingSync;
   final Object? error;
 
   const CartState({
     this.data,
     this.isLoading = false,
     this.isProcessing = false,
+    this.hasPendingSync = false,
     this.error,
   });
 
@@ -28,12 +32,14 @@ class CartState {
     KeranjangData? data,
     bool? isLoading,
     bool? isProcessing,
+    bool? hasPendingSync,
     Object? error = _sentinel,
   }) {
     return CartState(
       data: data ?? this.data,
       isLoading: isLoading ?? this.isLoading,
       isProcessing: isProcessing ?? this.isProcessing,
+      hasPendingSync: hasPendingSync ?? this.hasPendingSync,
       error: error == _sentinel ? this.error : error,
     );
   }
@@ -68,14 +74,26 @@ class CartNotifier extends Notifier<CartState> {
       }
     }
 
+    void onReconnected() {
+      if (SessionPengguna.isLoggedIn && !SessionPengguna.isPengelola) {
+        syncPendingOfflineCart();
+      }
+    }
+
     SessionPengguna.addListener(onSessionChanged);
+    ConnectivityState.addOnReconnectListener(onReconnected);
     ref.onDispose(() {
       SessionPengguna.removeListener(onSessionChanged);
+      ConnectivityState.removeOnReconnectListener(onReconnected);
     });
     return const CartState();
   }
 
   Future<void> loadKeranjang() async {
+    if (!SessionPengguna.isLoggedIn || OfflineCache.activeUserScope == null) {
+      reset();
+      return;
+    }
     final currentToken = ApiConfig.staticToken;
     if (_lastLoadedToken != currentToken) {
       _lastLoadedToken = currentToken;
@@ -89,6 +107,115 @@ class CartNotifier extends Notifier<CartState> {
       StateKeranjang.updateCountFromData(data);
     } catch (e) {
       state = state.copyWith(isLoading: false, isProcessing: false, error: e);
+    }
+  }
+
+  static const String _pendingKey = 'keranjang_pending_sync';
+
+  /// Tambahkan produk ke keranjang lokal saat offline (ditandai belum disinkronkan).
+  /// Harga & stok akan divalidasi ulang oleh backend Laravel ketika koneksi pulih.
+  Future<void> tambahProdukOffline({
+    required int produkId,
+    required String nama,
+    required int hargaSatuan,
+    required int jumlah,
+  }) async {
+    final existingPending =
+        await OfflineCache.readJson(_pendingKey, userScoped: true);
+    final pendingList = (existingPending?.data is List)
+        ? (existingPending!.data as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+
+    final idx = pendingList.indexWhere((e) => e['produk_id'] == produkId);
+    if (idx >= 0) {
+      pendingList[idx]['jumlah'] = jumlah;
+    } else {
+      pendingList.add({
+        'produk_id': produkId,
+        'nama': nama,
+        'harga_satuan': hargaSatuan,
+        'jumlah': jumlah,
+      });
+    }
+    await OfflineCache.saveJson(_pendingKey, pendingList, userScoped: true);
+
+    final currentItems = List<CartItem>.from(state.data?.items ?? const []);
+    final itemIdx = currentItems.indexWhere((i) => i.produkId == produkId);
+    if (itemIdx >= 0) {
+      final old = currentItems[itemIdx];
+      currentItems[itemIdx] = CartItem(
+        id: old.id,
+        produkId: old.produkId,
+        nama: old.nama,
+        hargaSatuan: old.hargaSatuan,
+        jumlah: jumlah,
+        subtotal: old.hargaSatuan * jumlah,
+        selected: old.selected,
+      );
+    } else {
+      currentItems.add(
+        CartItem(
+          id: -produkId,
+          produkId: produkId,
+          nama: nama,
+          hargaSatuan: hargaSatuan,
+          jumlah: jumlah,
+          subtotal: hargaSatuan * jumlah,
+        ),
+      );
+    }
+    final newSubtotal = currentItems.fold<int>(0, (s, i) => s + i.subtotal);
+    final localData = KeranjangData(items: currentItems, subtotal: newSubtotal);
+    state = state.copyWith(
+      data: localData,
+      hasPendingSync: true,
+      isProcessing: false,
+      error: null,
+    );
+    StateKeranjang.updateCountFromData(localData);
+    StateKeranjang.lastAddedProdukId = produkId;
+  }
+
+  /// Sinkronisasi ulang item keranjang lokal ke backend Laravel saat online kembali.
+  Future<void> syncPendingOfflineCart() async {
+    if (ConnectivityState.isOffline) return;
+    final cached = await OfflineCache.readJson(_pendingKey, userScoped: true);
+    final pendingList = (cached?.data is List)
+        ? (cached!.data as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList()
+        : <Map<String, dynamic>>[];
+    if (pendingList.isEmpty) {
+      if (state.hasPendingSync) {
+        state = state.copyWith(hasPendingSync: false);
+      }
+      return;
+    }
+
+    final remaining = <Map<String, dynamic>>[];
+    for (final item in pendingList) {
+      final produkId = (item['produk_id'] as num?)?.toInt() ?? 0;
+      final jumlah = (item['jumlah'] as num?)?.toInt() ?? 1;
+      if (produkId <= 0 || jumlah <= 0) continue;
+      try {
+        await _api.addKeranjang(produkId: produkId, jumlah: jumlah);
+      } on NetworkException {
+        remaining.add(item);
+      } on RequestTimeoutException {
+        remaining.add(item);
+      } catch (_) {
+        // Jika ditolak validasi server (stok habis/produk tidak tersedia), jangan simpan ulang.
+      }
+    }
+
+    await OfflineCache.saveJson(_pendingKey, remaining, userScoped: true);
+    state = state.copyWith(hasPendingSync: remaining.isNotEmpty);
+    if (remaining.isEmpty) {
+      await loadKeranjang();
     }
   }
 

@@ -104,9 +104,19 @@ class AlamatPengirimanTest extends TestCase
 
     public function test_checkout_with_alamat_id_snapshot_and_ownership_validation(): void
     {
+        config(['services.rajaongkir.api_key' => 'test-key']);
+        \Illuminate\Support\Facades\Http::fake([
+            '*/calculate/domestic-cost' => \Illuminate\Support\Facades\Http::response([
+                'data' => [
+                    ['code' => 'jne', 'service' => 'CTC', 'cost' => 9000, 'etd' => '1 day'],
+                ],
+            ], 200),
+        ]);
+
         $produk = \App\Models\Produk::where('tersedia', true)->where('stok', '>=', 3)->firstOrFail();
-        $kurir = \App\Models\Kurir::firstOrFail();
-        $wilayah = \App\Models\WilayahAntar::firstOrFail();
+        if (!$produk->berat || $produk->berat <= 0) {
+            $produk->update(['berat' => 100]);
+        }
 
         $regA = $this->postJson('/api/register', [
             'name' => 'Pembeli Checkout A',
@@ -124,6 +134,7 @@ class AlamatPengirimanTest extends TestCase
             'kota' => 'Kota Malang',
             'kecamatan' => 'Sukun',
             'kode_pos' => '65147',
+            'rajaongkir_destination_id' => 46775,
         ], ['Authorization' => "Bearer $tokenA"])->assertStatus(201);
         $alamatIdA = $alamatRes->json('data.id');
 
@@ -146,10 +157,10 @@ class AlamatPengirimanTest extends TestCase
             'nama_penerima' => 'Hack',
             'alamat' => 'Jl. Hack',
             'kota' => 'Kota Malang',
-            'wilayah_id' => $wilayah->id,
-            'kurir_id' => $kurir->id,
             'metode_pembayaran' => 'tunai_di_tempat',
             'alamat_id' => $alamatIdA,
+            'rajaongkir_courier' => 'jne',
+            'rajaongkir_service' => 'CTC',
         ], [
             'Authorization' => "Bearer $tokenB",
             'X-Kunci-Idempoten' => 'idem-alamat-b-hack',
@@ -161,10 +172,10 @@ class AlamatPengirimanTest extends TestCase
             'nama_penerima' => 'Ignored Name',
             'alamat' => 'Ignored Address',
             'kota' => 'Kota Malang',
-            'wilayah_id' => $wilayah->id,
-            'kurir_id' => $kurir->id,
             'metode_pembayaran' => 'tunai_di_tempat',
             'alamat_id' => $alamatIdA,
+            'rajaongkir_courier' => 'jne',
+            'rajaongkir_service' => 'CTC',
         ], [
             'Authorization' => "Bearer $tokenA",
             'X-Kunci-Idempoten' => 'idem-alamat-a-ok',

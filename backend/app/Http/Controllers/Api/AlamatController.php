@@ -73,11 +73,13 @@ class AlamatController extends Controller
             ]);
         });
 
+        $this->resolveDestinationBestEffort($alamat);
+
         return response()->json([
             'status' => 'sukses',
             'code' => '201',
             'message' => 'Alamat berhasil ditambahkan',
-            'data' => $alamat,
+            'data' => $alamat->fresh(),
         ], 201);
     }
 
@@ -121,8 +123,22 @@ class AlamatController extends Controller
                     ->where('id', '!=', $alamat->id)
                     ->update(['is_default' => false]);
             }
+
+            // Lokasi atau koordinat berubah tanpa destination ID baru -> buang ID lama agar tidak dipakai lagi.
+            $lokasiBerubah = false;
+            foreach (['kota', 'kecamatan', 'kelurahan', 'kode_pos', 'latitude', 'longitude'] as $field) {
+                if (array_key_exists($field, $validated) && (string) $validated[$field] !== (string) $alamat->{$field}) {
+                    $lokasiBerubah = true;
+                }
+            }
+            if ($lokasiBerubah && !array_key_exists('rajaongkir_destination_id', $validated)) {
+                $validated['rajaongkir_destination_id'] = null;
+            }
+
             $alamat->update($validated);
         });
+
+        $this->resolveDestinationBestEffort($alamat->fresh());
 
         return response()->json([
             'status' => 'sukses',
@@ -130,6 +146,19 @@ class AlamatController extends Controller
             'message' => 'Alamat berhasil diperbarui',
             'data' => $alamat->fresh(),
         ]);
+    }
+
+    private function resolveDestinationBestEffort(AlamatPengiriman $alamat): void
+    {
+        if ((int) $alamat->rajaongkir_destination_id > 0) {
+            return;
+        }
+
+        try {
+            app(\App\Services\RajaOngkirService::class)->ensureDestinationId($alamat);
+        } catch (\Throwable $e) {
+            // Dihitung ulang saat kalkulasi ongkir/checkout; error ditampilkan di sana.
+        }
     }
 
     public function destroy(Request $request, int $id): JsonResponse

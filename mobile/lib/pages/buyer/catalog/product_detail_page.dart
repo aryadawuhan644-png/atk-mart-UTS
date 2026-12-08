@@ -3,10 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/layanan_api.dart';
 import '../../../api/models/product.dart';
+import '../../../core/connectivity_state.dart';
+import '../../../core/session.dart';
 import '../../../core/motion.dart';
 import '../../../main.dart'
     show formatAppErrorMessage, ProdukImageWidget, produkUpdateNotifier;
+import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
+import '../../auth/login_page.dart';
 import '../../../providers/catalog_provider.dart';
 import '../cart/cart_page.dart';
 import '../checkout/checkout_page.dart';
@@ -63,8 +67,45 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
     return tiers.first.hargaSatuan;
   }
 
+  Future<bool> _ensureLoggedIn() async {
+    if (SessionPengguna.isLoggedIn && ref.read(authProvider).isAuthenticated) {
+      return true;
+    }
+    final loggedIn = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const LoginPage(returnOnSuccess: true)),
+    );
+    return loggedIn == true &&
+        SessionPengguna.isLoggedIn &&
+        ref.read(authProvider).isAuthenticated;
+  }
+
   Future<void> _tambahKeKeranjang(Product product) async {
     if (_isAddingToCart || _isBuyingNow) return;
+    if (!await _ensureLoggedIn()) return;
+    if (!mounted) return;
+    if (ConnectivityState.isOffline) {
+      await ref.read(cartProvider.notifier).tambahProdukOffline(
+            produkId: product.id,
+            nama: product.nama,
+            hargaSatuan: _hitungHargaSatuan(product, _jumlah),
+            jumlah: _jumlah,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '$_jumlah unit "${product.nama}" disimpan ke keranjang lokal (belum disinkronkan). Harga & stok akan divalidasi ulang saat online.',
+          ),
+          backgroundColor: const Color(0xFFB45309),
+          duration: const Duration(seconds: 4),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _isAddingToCart = true;
     });
@@ -72,7 +113,7 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
     try {
       final existingItems = ref.read(cartProvider).data?.items ?? [];
       final existing = existingItems.where((i) => i.produkId == product.id).toList();
-      if (existing.isNotEmpty) {
+      if (existing.isNotEmpty && existing.first.id > 0) {
         await ref.read(cartProvider.notifier).updateJumlah(existing.first.id, _jumlah, existing.first.jumlah);
       } else {
         await ref.read(cartProvider.notifier).tambahProduk(product.id, _jumlah);
@@ -102,8 +143,9 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
           action: SnackBarAction(
             label: 'Lihat',
             textColor: const Color(0xFF60A5FA),
-            onPressed: () {
-              AppNav.push(context, const KeranjangPage());
+            onPressed: () async {
+              if (!await _ensureLoggedIn()) return;
+              if (mounted) AppNav.push(context, const KeranjangPage());
             },
           ),
           backgroundColor: const Color(0xFF1E293B),
@@ -190,6 +232,22 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
 
   Future<void> _beliSekarang(Product product) async {
     if (_isAddingToCart || _isBuyingNow) return;
+    if (!await _ensureLoggedIn()) return;
+    if (!mounted) return;
+    if (ConnectivityState.isOffline) {
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Koneksi internet diperlukan untuk membeli langsung dan melanjutkan ke checkout.',
+          ),
+          backgroundColor: Color(0xFFB91C1C),
+          duration: Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     setState(() {
       _isBuyingNow = true;
     });
@@ -339,8 +397,9 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
           IconButton(
             icon: const AnimatedCartBadgeIcon(),
             tooltip: 'Keranjang Belanja',
-            onPressed: () {
-              AppNav.push(context, const KeranjangPage());
+            onPressed: () async {
+              if (!await _ensureLoggedIn()) return;
+              if (mounted) AppNav.push(context, const KeranjangPage());
             },
           ),
         ],
@@ -348,43 +407,6 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
       body: Builder(
         builder: (context) {
           final Product product = detailAsync.value ?? widget.produk;
-          final bool isInitialError =
-              detailAsync.hasError && !detailAsync.hasValue;
-
-          if (isInitialError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline,
-                        size: 48, color: Color(0xFFB91C1C)),
-                    const SizedBox(height: 12),
-                    Text(
-                      formatAppErrorMessage(detailAsync.error!),
-                      textAlign: TextAlign.center,
-                      style:
-                          const TextStyle(fontSize: 14, color: Color(0xFF172033)),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0B2342),
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Coba Lagi'),
-                      onPressed: () => ref
-                          .read(productDetailProvider(widget.produk.id).notifier)
-                          .refresh(),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
-
           final bool canOrder =
               product.tersedia && (product.preOrder || product.stok > 0);
           final int maxBeli = product.preOrder ? 9999 : product.stok;

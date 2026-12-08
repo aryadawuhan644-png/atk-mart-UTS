@@ -1,10 +1,11 @@
-﻿// lib/pages/buyer/orders/pesanan_saya_page.dart
+// lib/pages/buyer/orders/pesanan_saya_page.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/motion.dart';
 import '../../../main.dart' show formatAppErrorMessage, SessionPengguna;
 import '../../../providers/orders_provider.dart';
 import '../../../widgets/order_status_badge.dart';
+import '../../auth/login_page.dart';
 import '../cart/cart_page.dart';
 import 'rincian_pesanan_page.dart';
 import 'riwayat_pesanan_page.dart';
@@ -70,7 +71,16 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
             IconButton(icon: const Icon(Icons.history_rounded), tooltip: 'Riwayat Selesai',
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const RiwayatPesananPage()))),
           IconButton(icon: const AnimatedCartBadgeIcon(), tooltip: 'Keranjang',
-              onPressed: () => AppNav.push(context, const KeranjangPage())),
+              onPressed: () async {
+            if (!SessionPengguna.isLoggedIn) {
+              final ok = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(builder: (_) => const LoginPage(returnOnSuccess: true)),
+              );
+              if (ok != true || !SessionPengguna.isLoggedIn || !context.mounted) return;
+            }
+            AppNav.push(context, const KeranjangPage());
+          }),
           IconButton(icon: const Icon(Icons.refresh), tooltip: 'Segarkan', onPressed: _reload),
         ],
       ),
@@ -111,9 +121,9 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
 
           final filteredOrders = _filterStatus == 'semua'
               ? activeOrders
-              : activeOrders.where((o) => o.status == _filterStatus).toList();
+              : activeOrders.where((o) => o.displayProcessStatus == _filterStatus).toList();
 
-          int countByStatus(String st) => activeOrders.where((o) => o.status == st).length;
+          int countByStatus(String st) => activeOrders.where((o) => o.displayProcessStatus == st).length;
 
           return Center(
             child: ConstrainedBox(
@@ -150,7 +160,7 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
                         separatorBuilder: (_, _) => const SizedBox(height: 12),
                         itemBuilder: (context, index) {
                           final order = filteredOrders[index];
-                          final hint = _getStatusHint(order.status, order.metodePembayaran);
+                          final hint = _getStatusHint(order.displayProcessStatus, order.metodePembayaran);
                           return Card(
                             color: Colors.white, elevation: 0,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16), side: const BorderSide(color: Color(0xFFE5E7EB), width: 1)),
@@ -176,7 +186,7 @@ class PesananSayaPageState extends ConsumerState<PesananSayaPage> {
                                       alignment: WrapAlignment.end,
                                       children: [
                                         buildPaymentStatusBadge(order.statusPembayaran),
-                                        buildOrderStatusBadge(order.status),
+                                        buildOrderStatusBadge(order.displayProcessStatus),
                                       ],
                                     ),
                                   ),

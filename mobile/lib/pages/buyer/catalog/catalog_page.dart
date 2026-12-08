@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/models/product.dart';
+import '../../../core/connectivity_state.dart';
+import '../../../providers/auth_provider.dart';
 import '../../../core/motion.dart';
 import '../../../main.dart' show SessionPengguna, formatAppErrorMessage, produkUpdateNotifier;
 import '../../auth/login_page.dart';
@@ -47,12 +49,16 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
   }
 
   Future<bool> _ensureLoggedIn() async {
-    if (SessionPengguna.isLoggedIn) return true;
+    if (SessionPengguna.isLoggedIn && ref.read(authProvider).isAuthenticated) {
+      return true;
+    }
     final loggedIn = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const LoginPage(returnOnSuccess: true)),
     );
-    return loggedIn == true && SessionPengguna.isLoggedIn;
+    return loggedIn == true &&
+        SessionPengguna.isLoggedIn &&
+        ref.read(authProvider).isAuthenticated;
   }
 
   Future<void> _beliProduk(Product p) async {
@@ -81,6 +87,32 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
       _animatingAddedProductIds.add(p.id);
       _isCartDismissed = false; // Tampilkan kembali floating cart saat menambah produk
     });
+
+    if (ConnectivityState.isOffline) {
+      final existing = (ref.read(cartProvider).data?.items ?? const [])
+          .where((i) => i.produkId == p.id)
+          .toList();
+      final nextQty = existing.isNotEmpty ? existing.first.jumlah + 1 : 1;
+      await ref.read(cartProvider.notifier).tambahProdukOffline(
+            produkId: p.id,
+            nama: p.nama,
+            hargaSatuan: p.harga,
+            jumlah: nextQty,
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '"${p.nama}" disimpan ke keranjang lokal (belum disinkronkan). Harga & stok akan divalidasi ulang saat online.',
+          ),
+          backgroundColor: const Color(0xFFB45309),
+          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
 
     try {
       await ref.read(cartProvider.notifier).tambahProduk(p.id, 1);
@@ -697,7 +729,10 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                               child: _FloatingCartPill(
                                 count: cartCount,
                                 subtotal: cartSubtotal,
-                                onTap: () => AppNav.push(context, const KeranjangPage()),
+                                onTap: () async {
+                                if (!await _ensureLoggedIn()) return;
+                                if (mounted) AppNav.push(context, const KeranjangPage());
+                              },
                                 onDismiss: () {
                                   setState(() {
                                     _isCartDismissed = true;
