@@ -432,7 +432,7 @@ class CheckoutController extends Controller
                 event($orderEvent);
 
                 return ['pesanan' => $pesanan, 'idempotent' => false];
-            });
+            }, 3);
 
             $pesanan = $result['pesanan'];
             $isIdempotent = $result['idempotent'];

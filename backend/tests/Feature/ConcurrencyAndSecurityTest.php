@@ -525,9 +525,18 @@ PHP);
         curl_multi_close($mh);
 
         try {
+            $logHint = '';
+            if ($code1 >= 500 || $code2 >= 500) {
+                $logPath = storage_path('logs/laravel.log');
+                if (file_exists($logPath)) {
+                    $lines = @file($logPath, FILE_IGNORE_NEW_LINES) ?: [];
+                    $logHint = ' | Log tail: ' . implode(' || ', array_slice($lines, -10));
+                }
+            }
+
             // Kedua request harus sukses (satu 201 Created, satu 200 OK idempoten)
-            $this->assertTrue(in_array($code1, [200, 201]), "Code 1 was {$code1}: " . json_encode($res1));
-            $this->assertTrue(in_array($code2, [200, 201]), "Code 2 was {$code2}: " . json_encode($res2));
+            $this->assertTrue(in_array($code1, [200, 201]), "Code 1 was {$code1}: " . json_encode($res1) . $logHint);
+            $this->assertTrue(in_array($code2, [200, 201]), "Code 2 was {$code2}: " . json_encode($res2) . $logHint);
 
             // Keduanya harus mengembalikan nomor pesanan yang SAMA PERSIS
             $nomorPesanan1 = $res1['data']['nomor_pesanan'] ?? null;
@@ -658,8 +667,17 @@ PHP);
             $statusCodes = [$code1, $code2];
             sort($statusCodes);
 
+            $logHint = '';
+            if ($code1 >= 500 || $code2 >= 500) {
+                $logPath = storage_path('logs/laravel.log');
+                if (file_exists($logPath)) {
+                    $lines = @file($logPath, FILE_IGNORE_NEW_LINES) ?: [];
+                    $logHint = ' | Log tail: ' . implode(' || ', array_slice($lines, -10));
+                }
+            }
+
             // Tepat 1 request harus 201 Created dan 1 request harus 409 Conflict
-            $this->assertEquals([201, 409], $statusCodes, 'Satu request harus 201 dan yang kalah harus 409. Hasil: ' . json_encode([$code1 => $res1, $code2 => $res2]));
+            $this->assertEquals([201, 409], $statusCodes, 'Satu request harus 201 dan yang kalah harus 409. Hasil: ' . json_encode([$code1 => $res1, $code2 => $res2]) . $logHint);
 
             // Stok akhir harus tepat 0 (tidak boleh -1)
             $this->assertEquals(0, $produk->fresh()->stok);
