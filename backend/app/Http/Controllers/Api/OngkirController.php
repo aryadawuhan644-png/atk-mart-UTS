@@ -7,6 +7,7 @@ use App\Models\AlamatPengiriman;
 use App\Models\Keranjang;
 use App\Models\Pelanggan;
 use App\Services\RajaOngkirService;
+use App\Services\StoreLocationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -98,9 +99,9 @@ class OngkirController extends Controller
         }
 
         try {
+            $originId = $this->rajaOngkir->resolveStoreOriginId();
             $resolved = $this->rajaOngkir->resolveAddressDestination($alamat);
             $destinationId = $resolved['destination_id'];
-            $originId = $this->rajaOngkir->resolveStoreOriginId();
             $courier = $validated['courier'] ?? 'jne:pos:tiki:sicepat:jnt';
             $services = $this->rajaOngkir->calculateDomesticCost(
                 $originId,
@@ -109,11 +110,29 @@ class OngkirController extends Controller
                 $courier
             );
 
+            $deliveryRange = app(StoreLocationService::class)->validateDeliveryRange($alamat);
+            $quoteToken = RajaOngkirService::buildQuoteToken(
+                (int) $pelanggan->id,
+                $alamat,
+                $originId,
+                $destinationId,
+                $beratTotal
+            );
+
+            $unavailableCouriers = $this->rajaOngkir->lastUnavailableCouriers ?? [];
+            $courierNotice = in_array('pos', $unavailableCouriers, true)
+                ? 'Tarif POS Indonesia sementara tidak tersedia.'
+                : (!empty($unavailableCouriers)
+                    ? 'Sebagian tarif kurir (' . strtoupper(implode(', ', $unavailableCouriers)) . ') sementara tidak tersedia.'
+                    : null);
+
             return response()->json([
                 'status' => 'sukses',
                 'code' => '200',
                 'message' => 'Perhitungan ongkir berhasil',
                 'data' => [
+                    'quoted_alamat_id' => (int) $alamat->id,
+                    'quote_token' => $quoteToken,
                     'origin_id' => $originId,
                     'destination_id' => $destinationId,
                     'destination_source' => $resolved['source'],
@@ -121,16 +140,23 @@ class OngkirController extends Controller
                     'longitude' => $resolved['longitude'],
                     'geocoded' => $resolved['geocoded'],
                     'berat_total' => $beratTotal,
+                    'delivery_range' => $deliveryRange,
+                    'unavailable_couriers' => $unavailableCouriers,
+                    'courier_notice' => $courierNotice,
                     'services' => $services,
                 ],
             ]);
         } catch (RuntimeException $e) {
+            $isConfigOrInput = str_contains($e->getMessage(), 'belum lengkap')
+                || str_contains($e->getMessage(), 'belum dikonfigurasi')
+                || str_contains($e->getMessage(), 'belum diisi');
+            $code = $isConfigOrInput ? 422 : 502;
             return response()->json([
                 'status' => 'gagal',
-                'code' => '502',
+                'code' => (string) $code,
                 'message' => $e->getMessage(),
                 'data' => null,
-            ], 502);
+            ], $code);
         }
     }
 }

@@ -13,8 +13,10 @@ use App\Models\PesananDetail;
 use App\Models\Produk;
 use App\Models\RiwayatPembayaran;
 use App\Models\RiwayatStatusPesanan;
+use App\Models\StoreSetting;
 use App\Models\TarifKurir;
 use App\Models\WilayahAntar;
+use App\Services\StoreLocationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -49,6 +51,8 @@ class CheckoutController extends Controller
             'kurir_id' => 'nullable|integer|exists:kurir,id',
             'metode_pembayaran' => 'required|string|max:50',
             'alamat_id' => 'required|integer|exists:alamat_pengiriman,id',
+            'quoted_alamat_id' => 'nullable|integer',
+            'quote_token' => 'nullable|string|max:200',
             'rajaongkir_courier' => 'required|string|max:50',
             'rajaongkir_service' => 'required|string|max:100',
             'item_ids' => 'nullable|array',
@@ -68,6 +72,20 @@ class CheckoutController extends Controller
                     'message' => 'Alamat pengiriman tidak ditemukan atau bukan milik Anda',
                     'data' => null,
                 ], 404);
+            }
+            if (
+                array_key_exists('quoted_alamat_id', $validated)
+                && $validated['quoted_alamat_id'] !== null
+                && (int) $validated['quoted_alamat_id'] !== (int) $alamatDipilih->id
+            ) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '422',
+                    'message' => 'Alamat pengiriman berbeda dari alamat saat perhitungan ongkir. Silakan hitung ulang ongkir untuk alamat terbaru.',
+                    'errors' => [
+                        'alamat_id' => ['Alamat pengiriman berubah setelah perhitungan ongkir.'],
+                    ],
+                ], 422);
             }
             $validated['nama_penerima'] = $alamatDipilih->nama_penerima;
             $validated['alamat'] = $alamatDipilih->alamat_lengkap . ', ' . $alamatDipilih->kecamatan . ' ' . $alamatDipilih->kode_pos;
@@ -134,7 +152,24 @@ class CheckoutController extends Controller
             ], 422);
         }
 
+        // 3b. Validasi jarak Haversine terhadap batas maksimal pengiriman toko (Stage 8F)
+        $deliveryRange = app(StoreLocationService::class)->validateDeliveryRange($alamatDipilih);
+        if (!$deliveryRange['in_range']) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '422',
+                'message' => $deliveryRange['message'],
+                'errors' => [
+                    'alamat_id' => [$deliveryRange['message']],
+                ],
+                'data' => [
+                    'delivery_range' => $deliveryRange,
+                ],
+            ], 422);
+        }
+
         // 4. Hitung ulang ongkir dari RajaOngkir (tanpa fallback ke tarif manual, nominal dari klien diabaikan)
+        $storeSetting = StoreSetting::current();
         $rajaOngkir = app(\App\Services\RajaOngkirService::class);
         $courierCode = strtolower(trim((string) $validated['rajaongkir_courier']));
         $serviceCode = strtoupper(trim((string) $validated['rajaongkir_service']));
@@ -144,20 +179,47 @@ class CheckoutController extends Controller
                 $cartForQuote->whereIn('id', $validated['item_ids']);
             }
             $beratTotal = $rajaOngkir->cartWeightGrams($cartForQuote->get());
+            $originId = $rajaOngkir->resolveStoreOriginId($storeSetting);
             $destinationId = $rajaOngkir->ensureDestinationId($alamatDipilih);
+
+            if (
+                !empty($validated['quote_token'])
+                && !\App\Services\RajaOngkirService::verifyQuoteToken(
+                    (string) $validated['quote_token'],
+                    $pelangganId,
+                    $alamatDipilih,
+                    $originId,
+                    $destinationId,
+                    $beratTotal
+                )
+            ) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '422',
+                    'message' => 'Data alamat pengiriman atau lokasi asal toko telah berubah setelah perhitungan ongkir. Silakan hitung ulang ongkir.',
+                    'errors' => [
+                        'alamat_id' => ['Ongkir harus dihitung ulang setelah perubahan alamat.'],
+                    ],
+                ], 422);
+            }
+
             $services = $rajaOngkir->calculateDomesticCost(
-                $rajaOngkir->resolveStoreOriginId(),
+                $originId,
                 $destinationId,
                 $beratTotal,
                 $courierCode
             );
         } catch (\RuntimeException $e) {
+            $isConfigOrInput = str_contains($e->getMessage(), 'belum lengkap')
+                || str_contains($e->getMessage(), 'belum dikonfigurasi')
+                || str_contains($e->getMessage(), 'belum diisi');
+            $errCode = $isConfigOrInput ? 422 : 502;
             return response()->json([
                 'status' => 'gagal',
-                'code' => '502',
+                'code' => (string) $errCode,
                 'message' => 'Ongkir tidak dapat dihitung: ' . $e->getMessage(),
                 'data' => null,
-            ], 502);
+            ], $errCode);
         }
 
         $layanan = $rajaOngkir->findService($services, $courierCode, $serviceCode);
@@ -190,7 +252,7 @@ class CheckoutController extends Controller
 
         // 6. Transaksi Checkout Atomik
         try {
-            $pesanan = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan) {
+            $pesanan = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $storeSetting, $originId, $destinationId, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan) {
                 // Kunci baris keranjang (hanya item_ids jika dipilih, atau semua jika tidak ditentukan)
                 $cartQuery = Keranjang::where('pelanggan_id', $pelangganId);
                 if (!empty($validated['item_ids'])) {
@@ -292,11 +354,15 @@ class CheckoutController extends Controller
                     'nama_penerima' => $validated['nama_penerima'],
                     'alamat' => $validated['alamat'],
                     'kota' => $validated['kota'],
+                    'origin_alamat' => $storeSetting?->alamat_lengkap,
+                    'origin_kota' => $storeSetting?->city_name,
                     'wilayah_id' => null,
                     'kurir_id' => null,
                     'metode_pembayaran_id' => $metode->id,
                     'subtotal' => $subtotal,
                     'ongkos_kirim' => $ongkosKirim,
+                    'rajaongkir_origin_id' => $originId,
+                    'rajaongkir_destination_id' => $destinationId,
                     'total' => $total,
                     'rajaongkir_courier' => $courierCode,
                     'rajaongkir_service' => $serviceCode,
@@ -355,7 +421,17 @@ class CheckoutController extends Controller
                     ->whereIn('id', $cartItems->pluck('id'))
                     ->delete();
 
-                return $pesanan;
+                $orderEvent = new \App\Events\OrderCreated(
+                    pesananId: (int) $pesanan->id,
+                    nomorPesanan: (string) $pesanan->nomor_pesanan,
+                    pelangganId: (int) $pesanan->pelanggan_id,
+                    subtotal: (int) $pesanan->subtotal,
+                    ongkosKirim: (int) $pesanan->ongkos_kirim,
+                    total: (int) $pesanan->total,
+                    status: (string) $pesanan->status,
+                    metodePembayaran: (string) $metode->kode,
+                );
+                event($orderEvent);
 
                 return $pesanan;
             });

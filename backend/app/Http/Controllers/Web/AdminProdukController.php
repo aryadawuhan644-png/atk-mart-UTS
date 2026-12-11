@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Api\ProdukController as ApiProdukController;
 use App\Http\Controllers\Controller;
 use App\Models\PesananDetail;
 use App\Models\Produk;
@@ -9,7 +10,6 @@ use App\Services\ProductImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class AdminProdukController extends Controller
@@ -53,17 +53,26 @@ class AdminProdukController extends Controller
             $gambarPath = $processed['main'];
         }
 
-        Produk::create([
-            'nama' => $data['nama'],
-            'kategori' => $data['kategori'] ?? 'Umum',
-            'harga' => $data['harga'],
-            'stok' => $data['stok'],
-            'berat' => $data['berat_gram'],
-            'deskripsi' => $data['deskripsi'] ?? null,
-            'gambar' => $gambarPath,
-            'tersedia' => $request->boolean('tersedia', true),
-            'pre_order' => $request->boolean('pre_order', false),
-        ]);
+        try {
+            Produk::create([
+                'nama' => $data['nama'],
+                'kategori' => $data['kategori'] ?? 'Umum',
+                'harga' => $data['harga'],
+                'stok' => $data['stok'],
+                'berat' => $data['berat_gram'],
+                'deskripsi' => $data['deskripsi'] ?? null,
+                'gambar' => $gambarPath,
+                'tersedia' => $request->boolean('tersedia', true),
+                'pre_order' => $request->boolean('pre_order', false),
+            ]);
+        } catch (\Throwable $e) {
+            if ($gambarPath) {
+                ProductImageService::deleteStoredImage($gambarPath);
+            }
+            throw $e;
+        }
+
+        ApiProdukController::syncProductImagesCache();
 
         return redirect()->route('admin.produk.index')->with('success', 'Produk berhasil ditambahkan.');
     }
@@ -84,26 +93,37 @@ class AdminProdukController extends Controller
 
         $oldGambar = $produk->gambar;
         $newGambar = $oldGambar;
+        $uploadedNewGambar = null;
         if ($request->hasFile('gambar')) {
             $processed = app(ProductImageService::class)->processAndStore($request->file('gambar'));
             $newGambar = $processed['main'];
+            $uploadedNewGambar = $newGambar;
         }
 
-        $produk->update([
-            'nama' => $data['nama'],
-            'kategori' => $data['kategori'] ?? $produk->kategori,
-            'harga' => $data['harga'],
-            'stok' => $data['stok'],
-            'berat' => $data['berat_gram'] ?? $produk->berat,
-            'deskripsi' => $data['deskripsi'] ?? null,
-            'gambar' => $newGambar,
-            'tersedia' => $request->boolean('tersedia', true),
-            'pre_order' => $request->boolean('pre_order'),
-        ]);
-
-        if ($newGambar !== $oldGambar && $oldGambar && str_starts_with($oldGambar, '/storage/')) {
-            Storage::disk('public')->delete(substr($oldGambar, strlen('/storage/')));
+        try {
+            $produk->update([
+                'nama' => $data['nama'],
+                'kategori' => $data['kategori'] ?? $produk->kategori,
+                'harga' => $data['harga'],
+                'stok' => $data['stok'],
+                'berat' => $data['berat_gram'] ?? $produk->berat,
+                'deskripsi' => $data['deskripsi'] ?? null,
+                'gambar' => $newGambar,
+                'tersedia' => $request->boolean('tersedia', true),
+                'pre_order' => $request->boolean('pre_order'),
+            ]);
+        } catch (\Throwable $e) {
+            if ($uploadedNewGambar) {
+                ProductImageService::deleteStoredImage($uploadedNewGambar);
+            }
+            throw $e;
         }
+
+        if ($uploadedNewGambar !== null && $oldGambar && ProductImageService::normalizePath($uploadedNewGambar) !== ProductImageService::normalizePath($oldGambar)) {
+            ProductImageService::deleteStoredImage($oldGambar);
+        }
+
+        ApiProdukController::syncProductImagesCache();
 
         return redirect()->route('admin.produk.index')->with('success', 'Produk berhasil diperbarui.');
     }
@@ -115,11 +135,20 @@ class AdminProdukController extends Controller
 
         if ($hasOrders) {
             $produk->update(['tersedia' => false]);
+            ApiProdukController::syncProductImagesCache();
             return redirect()->route('admin.produk.index')
                 ->with('success', 'Produk terhubung dengan transaksi lama sehingga dinonaktifkan (tidak dihapus).');
         }
 
+        $oldGambar = $produk->gambar;
         $produk->delete();
+
+        if ($oldGambar) {
+            ProductImageService::deleteStoredImage($oldGambar);
+        }
+
+        ApiProdukController::syncProductImagesCache();
+
         return redirect()->route('admin.produk.index')->with('success', 'Produk berhasil dihapus.');
     }
 

@@ -32,6 +32,7 @@
         <table class="w-full text-sm text-left">
             <thead class="bg-slate-50 text-xs text-slate-500 uppercase">
                 <tr>
+                    <th class="px-4 py-3">Gambar</th>
                     <th class="px-4 py-3">Nama</th>
                     <th class="px-4 py-3">Kategori</th>
                     <th class="px-4 py-3">Harga</th>
@@ -43,7 +44,24 @@
             </thead>
             <tbody class="divide-y divide-slate-100">
                 @forelse ($produk as $item)
+                    @php
+                        $thumbUrl = \App\Services\ProductImageService::publicUrl($item->gambar, true);
+                    @endphp
                     <tr>
+                        <td class="px-4 py-3">
+                            @if ($thumbUrl)
+                                <img
+                                    src="{{ $thumbUrl }}"
+                                    alt="{{ $item->nama }}"
+                                    loading="lazy"
+                                    class="h-12 w-12 rounded-lg object-cover border border-slate-200 bg-slate-50"
+                                >
+                            @else
+                                <div class="h-12 w-12 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center text-[10px] text-slate-400">
+                                    No img
+                                </div>
+                            @endif
+                        </td>
                         <td class="px-4 py-3 font-medium">{{ $item->nama }}</td>
                         <td class="px-4 py-3">{{ $item->kategori ?? '-' }}</td>
                         <td class="px-4 py-3">Rp {{ number_format($item->harga, 0, ',', '.') }}</td>
@@ -71,7 +89,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="7" class="px-4 py-6 text-center text-slate-400">Belum ada produk.</td></tr>
+                    <tr><td colspan="8" class="px-4 py-6 text-center text-slate-400">Belum ada produk.</td></tr>
                 @endforelse
             </tbody>
         </table>

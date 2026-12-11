@@ -3,12 +3,19 @@
 namespace App\Services;
 
 use App\Models\AlamatPengiriman;
+use App\Models\StoreSetting;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
 class RajaOngkirService
 {
+    public const FAST_COURIERS = ['jne', 'tiki', 'sicepat', 'jnt'];
+    public const SLOW_COURIERS = ['pos'];
+
+    /** @var array<int, string> */
+    public array $lastUnavailableCouriers = [];
+
     private string $baseUrl;
     private string $apiKey;
 
@@ -59,6 +66,8 @@ class RajaOngkirService
 
     /**
      * Hitung ongkos kirim domestik (RajaOngkir V2).
+     * Mengisolasi kurir lambat (POS) dari kurir cepat agar timeout POS (>20 detik)
+     * tidak menggagalkan tarif JNE, TIKI, SiCepat, dan J&T.
      *
      * @return array<int, array<string, mixed>>
      */
@@ -68,6 +77,8 @@ class RajaOngkirService
         int $weightGrams,
         string $courier = 'jne:pos:tiki:sicepat:jnt'
     ): array {
+        $this->lastUnavailableCouriers = [];
+
         if ($this->apiKey === '') {
             throw new RuntimeException('Konfigurasi RAJAONGKIR_API_KEY belum diatur.');
         }
@@ -76,18 +87,112 @@ class RajaOngkirService
             throw new RuntimeException('Berat total paket harus lebih dari 0 gram.');
         }
 
+        $codes = array_values(array_unique(array_filter(array_map(
+            static fn (string $c): string => strtolower(trim($c)),
+            explode(':', $courier)
+        ))));
+        if (empty($codes)) {
+            $codes = array_merge(self::FAST_COURIERS, self::SLOW_COURIERS);
+        }
+
+        $slowInRequest = array_values(array_intersect($codes, self::SLOW_COURIERS));
+        $fastInRequest = array_values(array_diff($codes, self::SLOW_COURIERS));
+
+        // Permintaan kurir cepat saja (misal tahap 1 progresif Flutter: jne:tiki:sicepat:jnt)
+        if (empty($slowInRequest)) {
+            return $this->requestDomesticCostGroup(
+                $originId,
+                $destinationId,
+                $weightGrams,
+                implode(':', $fastInRequest),
+                12
+            );
+        }
+
+        // Permintaan kurir lambat saja (misal tahap 2 progresif Flutter: pos)
+        if (empty($fastInRequest)) {
+            return $this->requestDomesticCostGroup(
+                $originId,
+                $destinationId,
+                $weightGrams,
+                implode(':', $slowInRequest),
+                8
+            );
+        }
+
+        // Permintaan gabungan kurir cepat + POS: isolasi POS agar kegagalannya tidak menggagalkan kurir lain
+        $mergedServices = [];
+        $primaryException = null;
+
         try {
-            $response = Http::timeout(15)
+            $mergedServices = $this->requestDomesticCostGroup(
+                $originId,
+                $destinationId,
+                $weightGrams,
+                implode(':', $fastInRequest),
+                12
+            );
+        } catch (RuntimeException $e) {
+            if (str_contains($e->getMessage(), 'API Key')) {
+                throw $e;
+            }
+            $primaryException = $e;
+            $this->lastUnavailableCouriers = array_merge($this->lastUnavailableCouriers, $fastInRequest);
+        }
+
+        foreach ($slowInRequest as $slowCode) {
+            try {
+                $slowServices = $this->requestDomesticCostGroup(
+                    $originId,
+                    $destinationId,
+                    $weightGrams,
+                    $slowCode,
+                    6
+                );
+                $mergedServices = array_merge($mergedServices, $slowServices);
+            } catch (RuntimeException $e) {
+                if (str_contains($e->getMessage(), 'API Key')) {
+                    throw $e;
+                }
+                $this->lastUnavailableCouriers[] = $slowCode;
+                $primaryException ??= $e;
+            }
+        }
+
+        if (empty($mergedServices)) {
+            throw $primaryException ?? new RuntimeException('Layanan pengiriman tidak tersedia untuk rute ini.');
+        }
+
+        return $mergedServices;
+    }
+
+    /**
+     * @return array<int, array<string, mixed>>
+     */
+    private function requestDomesticCostGroup(
+        int $originId,
+        int $destinationId,
+        int $weightGrams,
+        string $courierGroup,
+        int $timeoutSeconds
+    ): array {
+        $isPosOnly = strtolower(trim($courierGroup)) === 'pos';
+
+        try {
+            $response = Http::timeout($timeoutSeconds)
                 ->asForm()
                 ->withHeaders(['key' => $this->apiKey, 'Accept' => 'application/json'])
                 ->post("{$this->baseUrl}/calculate/domestic-cost", [
                     'origin' => $originId,
                     'destination' => $destinationId,
                     'weight' => $weightGrams,
-                    'courier' => $courier,
+                    'courier' => $courierGroup,
                 ]);
         } catch (ConnectionException $e) {
-            throw new RuntimeException('Perhitungan ongkir RajaOngkir timeout. Silakan coba lagi.', 0, $e);
+            $msg = $isPosOnly
+                ? 'Tarif POS Indonesia sementara tidak tersedia karena koneksi melebihi batas waktu.'
+                : 'Perhitungan ongkir RajaOngkir timeout. Silakan coba lagi.';
+            throw new RuntimeException($msg, 0, $e);
         }
 
         if ($response->status() === 401 || $response->status() === 403) {
@@ -95,41 +200,70 @@ class RajaOngkirService
         }
 
         if (!$response->successful()) {
-            throw new RuntimeException('Gagal menghitung ongkir dari RajaOngkir (HTTP ' . $response->status() . ').');
+            $msg = $isPosOnly
+                ? 'Tarif POS Indonesia sementara tidak tersedia (HTTP ' . $response->status() . ').'
+                : 'Gagal menghitung ongkir dari RajaOngkir (HTTP ' . $response->status() . ').';
+            throw new RuntimeException($msg);
         }
 
         $data = $response->json('data');
         if (!is_array($data) || empty($data)) {
-            throw new RuntimeException('Layanan pengiriman tidak tersedia untuk rute ini.');
+            $msg = $isPosOnly
+                ? 'Tarif POS Indonesia sementara tidak tersedia untuk rute ini.'
+                : 'Layanan pengiriman tidak tersedia untuk rute ini.';
+            throw new RuntimeException($msg);
         }
 
         return $data;
     }
 
     /**
-     * Ambil Origin ID toko (Dusun Dawuhan, Desa Pandanmulyo, Kec. Tajinan, Kab. Malang).
+     * Ambil Origin ID RajaOngkir V2 berdasarkan pengaturan lokasi toko aktif (Stage 8C / 8G).
+     * Menggunakan wilayah administratif (kelurahan/kecamatan/kota/kode pos), bukan koordinat GPS.
      */
-    public function resolveStoreOriginId(): int
+    public function resolveStoreOriginId(?StoreSetting $store = null): int
     {
-        $configured = (int) config('services.rajaongkir.origin_id', env('RAJAONGKIR_ORIGIN_ID', 0));
-        if ($configured > 0) {
-            return $configured;
+        $store ??= StoreSetting::current();
+
+        if (
+            !$store
+            || trim((string) $store->city_name) === ''
+            || trim((string) $store->district_name) === ''
+        ) {
+            throw new RuntimeException(
+                'Data lokasi asal toko pada Pengaturan Toko belum lengkap (Kota/Kabupaten dan Kecamatan wajib diisi).'
+            );
         }
 
-        $results = $this->searchDestination('Tajinan Malang', 10);
-        foreach ($results as $row) {
-            $subdistrict = strtolower((string) ($row['subdistrict_name'] ?? ''));
-            $district = strtolower((string) ($row['district_name'] ?? ''));
-            if (str_contains($subdistrict, 'pandanmulyo') || str_contains($district, 'tajinan')) {
-                return (int) $row['id'];
-            }
+        if ((int) ($store->rajaongkir_origin_id ?? 0) > 0) {
+            return (int) $store->rajaongkir_origin_id;
         }
 
-        if (!empty($results[0]['id'])) {
-            return (int) $results[0]['id'];
-        }
+        $storeAsAddress = new AlamatPengiriman([
+            'kelurahan' => $store->village_name,
+            'kecamatan' => $store->district_name,
+            'kota' => $store->city_name,
+            'kode_pos' => $store->kode_pos,
+        ]);
 
-        throw new RuntimeException('Origin ID toko (Tajinan, Kab. Malang) tidak ditemukan di RajaOngkir.');
+        $originId = $this->resolveDestinationId($storeAsAddress);
+        $store->forceFill(['rajaongkir_origin_id' => $originId])->save();
+
+        return $originId;
+    }
+
+    /**
+     * Normalisasi nama kelurahan/kecamatan agar variasi spasi atau tanda hubung
+     * antara Laravolt dan RajaOngkir (misal 'TASIK MADU' vs 'TASIKMADU',
+     * 'ORO-ORO DOWO' vs 'ORO ORO DOWO', 'BAKALANKRAJAN' vs 'BAKALAN KRAJAN')
+     * dikenali sebagai wilayah yang sama secara akurat.
+     */
+    public static function normalizeRegionKey(?string $value): string
+    {
+        $clean = strtoupper(trim((string) $value));
+        $clean = (string) preg_replace('/^(?:KELURAHAN|KEL\.?|DESA|DS\.?|KECAMATAN|KEC\.?)\s+/i', '', $clean);
+
+        return (string) preg_replace('/[^A-Z0-9]/', '', $clean);
     }
 
     /**
@@ -141,52 +275,81 @@ class RajaOngkirService
         $norm = static fn (?string $v): string => strtoupper(trim((string) $v));
         $kecamatan = $norm($alamat->kecamatan);
         $kelurahan = $norm($alamat->kelurahan);
+        $kecamatanKey = self::normalizeRegionKey($alamat->kecamatan);
+        $kelurahanKey = self::normalizeRegionKey($alamat->kelurahan);
         $kodePos = trim((string) $alamat->kode_pos);
         $kota = trim((string) preg_replace('/^(kota|kabupaten|kab\.?)\s+/i', '', (string) $alamat->kota));
+        $kotaKey = self::normalizeRegionKey($kota);
 
-        if ($kecamatan === '') {
+        if ($kecamatanKey === '') {
             throw new RuntimeException('Kecamatan alamat belum diisi sehingga tujuan RajaOngkir tidak dapat ditentukan.');
         }
 
+        $filterDistrictAndCity = static function (array $rows) use ($kecamatanKey, $kotaKey): array {
+            return array_values(array_filter($rows, static function (array $row) use ($kecamatanKey, $kotaKey): bool {
+                if (self::normalizeRegionKey($row['district_name'] ?? '') !== $kecamatanKey) {
+                    return false;
+                }
+
+                if ($kotaKey === '') {
+                    return true;
+                }
+
+                $rowCityKey = self::normalizeRegionKey($row['city_name'] ?? '');
+
+                return $rowCityKey !== '' && (str_contains($rowCityKey, $kotaKey) || str_contains($kotaKey, $rowCityKey));
+            }));
+        };
+
+        $findSubdistrictMatch = static function (array $inDistrict) use ($norm, $kelurahan, $kelurahanKey): ?array {
+            if ($kelurahanKey === '') {
+                return null;
+            }
+            foreach ($inDistrict as $row) {
+                if ($kelurahan !== '' && $norm($row['subdistrict_name'] ?? '') === $kelurahan) {
+                    return $row;
+                }
+            }
+            foreach ($inDistrict as $row) {
+                if (self::normalizeRegionKey($row['subdistrict_name'] ?? '') === $kelurahanKey) {
+                    return $row;
+                }
+            }
+
+            return null;
+        };
+
         $candidates = [];
-        if ($kelurahan !== '') {
-            $candidates = array_merge($candidates, $this->searchDestination($kelurahan . ' ' . $kecamatan, 20));
-        }
-        $candidates = array_merge($candidates, $this->searchDestination(trim($kecamatan . ' ' . $kota), 30));
-
-        $inDistrict = array_values(array_filter($candidates, function (array $row) use ($norm, $kecamatan, $kota) {
-            if ($norm($row['district_name'] ?? '') !== $kecamatan) {
-                return false;
-            }
-
-            return $kota === '' || str_contains($norm($row['city_name'] ?? ''), $norm($kota))
-                || str_contains($norm($kota), $norm($row['city_name'] ?? ''));
-        }));
-
         $pick = null;
-        foreach ($inDistrict as $row) {
-            if ($kelurahan !== '' && $norm($row['subdistrict_name'] ?? '') === $kelurahan) {
-                $pick = $row;
-                break;
-            }
+
+        if ($kelurahan !== '') {
+            $candidates = $this->searchDestination($kelurahan . ' ' . $kecamatan, 20);
+            $pick = $findSubdistrictMatch($filterDistrictAndCity($candidates));
         }
-        if (!$pick && $kodePos !== '') {
-            foreach ($inDistrict as $row) {
-                if (trim((string) ($row['zip_code'] ?? '')) === $kodePos) {
-                    $pick = $row;
-                    break;
-                }
-            }
-        }
+
         if (!$pick) {
-            foreach ($inDistrict as $row) {
-                if ($norm($row['subdistrict_name'] ?? '') === $kecamatan) {
-                    $pick = $row;
-                    break;
+            $candidates = array_merge($candidates, $this->searchDestination(trim($kecamatan . ' ' . $kota), 30));
+            $inDistrict = $filterDistrictAndCity($candidates);
+            $pick = $findSubdistrictMatch($inDistrict);
+
+            if (!$pick && $kodePos !== '') {
+                foreach ($inDistrict as $row) {
+                    if (trim((string) ($row['zip_code'] ?? '')) === $kodePos) {
+                        $pick = $row;
+                        break;
+                    }
                 }
             }
+            if (!$pick) {
+                foreach ($inDistrict as $row) {
+                    if (self::normalizeRegionKey($row['subdistrict_name'] ?? '') === $kecamatanKey) {
+                        $pick = $row;
+                        break;
+                    }
+                }
+            }
+            $pick ??= $inDistrict[0] ?? null;
         }
-        $pick ??= $inDistrict[0] ?? null;
 
         if (!$pick || empty($pick['id'])) {
             throw new RuntimeException("Tujuan RajaOngkir untuk kecamatan {$alamat->kecamatan}, {$alamat->kota} tidak ditemukan.");
@@ -300,16 +463,41 @@ class RajaOngkirService
     }
 
     /**
-     * Resolusi destination ID untuk alamat: jika koordinat tersedia, selalu gunakan reverse geocoding
-     * koordinat (tidak pernah diam-diam memakai destination ID lama).
+     * Resolusi destination ID untuk alamat pembeli berdasarkan wilayah administratif
+     * (kelurahan/kecamatan/kota/kode pos). Bila lokasi alamat berubah, AlamatController
+     * mengosongkan rajaongkir_destination_id sehingga otomatis diresolusi ulang.
      *
      * @return array{destination_id: int, source: string, latitude: ?float, longitude: ?float, geocoded: ?array<string, mixed>}
      */
     public function resolveAddressDestination(AlamatPengiriman $alamat): array
     {
-        if ($alamat->latitude !== null && $alamat->longitude !== null) {
-            $lat = (float) $alamat->latitude;
-            $lng = (float) $alamat->longitude;
+        $lat = $alamat->latitude !== null ? (float) $alamat->latitude : null;
+        $lng = $alamat->longitude !== null ? (float) $alamat->longitude : null;
+
+        if (trim((string) $alamat->kecamatan) !== '' && trim((string) $alamat->kota) !== '') {
+            if ((int) $alamat->rajaongkir_destination_id > 0) {
+                return [
+                    'destination_id' => (int) $alamat->rajaongkir_destination_id,
+                    'source' => 'alamat_destination_id',
+                    'latitude' => $lat,
+                    'longitude' => $lng,
+                    'geocoded' => null,
+                ];
+            }
+
+            $id = $this->resolveDestinationId($alamat);
+            $alamat->forceFill(['rajaongkir_destination_id' => $id])->save();
+
+            return [
+                'destination_id' => $id,
+                'source' => 'alamat_region',
+                'latitude' => $lat,
+                'longitude' => $lng,
+                'geocoded' => null,
+            ];
+        }
+
+        if ($lat !== null && $lng !== null) {
             $res = $this->resolveDestinationFromCoordinates($lat, $lng);
 
             if ((int) $alamat->rajaongkir_destination_id !== $res['destination_id']) {
@@ -325,26 +513,7 @@ class RajaOngkirService
             ];
         }
 
-        if ((int) $alamat->rajaongkir_destination_id > 0) {
-            return [
-                'destination_id' => (int) $alamat->rajaongkir_destination_id,
-                'source' => 'alamat_destination_id',
-                'latitude' => null,
-                'longitude' => null,
-                'geocoded' => null,
-            ];
-        }
-
-        $id = $this->resolveDestinationId($alamat);
-        $alamat->forceFill(['rajaongkir_destination_id' => $id])->save();
-
-        return [
-            'destination_id' => $id,
-            'source' => 'alamat_text',
-            'latitude' => null,
-            'longitude' => null,
-            'geocoded' => null,
-        ];
+        throw new RuntimeException('Data wilayah alamat pengiriman belum lengkap (kecamatan dan kota wajib diisi).');
     }
 
     /**
@@ -395,5 +564,45 @@ class RajaOngkirService
         }
 
         return null;
+    }
+
+    /**
+     * Buat token HMAC pengikat hasil perhitungan ongkir terhadap alamat, asal toko, tujuan, dan berat.
+     */
+    public static function buildQuoteToken(
+        int $pelangganId,
+        AlamatPengiriman $alamat,
+        int $originId,
+        int $destinationId,
+        int $beratGram
+    ): string {
+        $payload = implode('|', [
+            $pelangganId,
+            (int) $alamat->id,
+            self::normalizeRegionKey($alamat->kota),
+            self::normalizeRegionKey($alamat->kecamatan),
+            self::normalizeRegionKey($alamat->kelurahan),
+            trim((string) $alamat->kode_pos),
+            $originId,
+            $destinationId,
+            $beratGram,
+        ]);
+
+        return hash_hmac('sha256', $payload, (string) config('app.key', 'atk-mart-quote'));
+    }
+
+    public static function verifyQuoteToken(
+        string $token,
+        int $pelangganId,
+        AlamatPengiriman $alamat,
+        int $originId,
+        int $destinationId,
+        int $beratGram
+    ): bool {
+        if (trim($token) === '') {
+            return false;
+        }
+        $expected = self::buildQuoteToken($pelangganId, $alamat, $originId, $destinationId, $beratGram);
+        return hash_equals($expected, trim($token));
     }
 }

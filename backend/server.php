@@ -12,9 +12,20 @@ if (preg_match('#^/api/produk/(\d+)/gambar$#', $uri, $matches)) {
     if (file_exists($jsonPath)) {
         $imgMap = json_decode(file_get_contents($jsonPath), true);
         if (is_array($imgMap) && isset($imgMap[$prodId])) {
-            $relPath = $imgMap[$prodId];
-            $fullPath = realpath($baseDir . '/storage/app/public/' . $relPath);
-            if ($fullPath && is_file($fullPath)) {
+            $relPath = ltrim(str_replace('\\', '/', (string) $imgMap[$prodId]), '/');
+            if (str_starts_with($relPath, 'storage/')) {
+                $relPath = substr($relPath, strlen('storage/'));
+            } elseif (str_starts_with($relPath, 'public/')) {
+                $relPath = substr($relPath, strlen('public/'));
+            }
+            $storageRoot = realpath($baseDir . '/storage/app/public');
+            $fullPath = ($relPath !== '' && !str_contains($relPath, '..'))
+                ? realpath($baseDir . '/storage/app/public/' . $relPath)
+                : false;
+            $inStorageRoot = $storageRoot !== false
+                && $fullPath !== false
+                && str_starts_with(strtolower($fullPath), strtolower($storageRoot . DIRECTORY_SEPARATOR));
+            if ($inStorageRoot && is_file($fullPath)) {
                 $origin = $_SERVER['HTTP_ORIGIN'] ?? '*';
                 header("Access-Control-Allow-Origin: {$origin}");
                 header('Access-Control-Allow-Methods: GET, OPTIONS');

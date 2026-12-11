@@ -4,6 +4,7 @@ use App\Http\Controllers\Web\AdminAuthController;
 use App\Http\Controllers\Web\AdminDashboardController;
 use App\Http\Controllers\Web\AdminOrderController;
 use App\Http\Controllers\Web\AdminProdukController;
+use App\Http\Controllers\Web\AdminStoreSettingController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -60,6 +61,15 @@ Route::middleware(['auth', 'pengelola.web'])
         // Laporan & Ekspor CSV
         Route::get('/laporan', [AdminDashboardController::class, 'laporan'])->name('laporan');
         Route::get('/laporan/export', [AdminDashboardController::class, 'exportLaporanCsv'])->name('laporan.export');
+
+        // Pengaturan Lokasi Toko
+        Route::get('/pengaturan-toko', [AdminStoreSettingController::class, 'index'])->name('pengaturan-toko.index');
+        Route::put('/pengaturan-toko', [AdminStoreSettingController::class, 'update'])->name('pengaturan-toko.update');
+        Route::get('/pengaturan-toko/wilayah/provinces', [AdminStoreSettingController::class, 'provinces'])->name('pengaturan-toko.wilayah.provinces');
+        Route::get('/pengaturan-toko/wilayah/cities', [AdminStoreSettingController::class, 'cities'])->name('pengaturan-toko.wilayah.cities');
+        Route::get('/pengaturan-toko/wilayah/districts', [AdminStoreSettingController::class, 'districts'])->name('pengaturan-toko.wilayah.districts');
+        Route::get('/pengaturan-toko/wilayah/villages', [AdminStoreSettingController::class, 'villages'])->name('pengaturan-toko.wilayah.villages');
+        Route::get('/pengaturan-toko/reverse-geocode', [AdminStoreSettingController::class, 'reverseGeocode'])->name('pengaturan-toko.reverse-geocode');
 
         // Profil Pengelola
         Route::get('/profil', [AdminDashboardController::class, 'profil'])->name('profil');

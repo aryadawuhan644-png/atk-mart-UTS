@@ -6,6 +6,7 @@ import '../../api/layanan_api.dart';
 import '../../main.dart' show DemoAccount, SessionPengguna, formatAppErrorMessage;
 import '../../providers/admin_orders_provider.dart';
 import '../../providers/admin_products_provider.dart';
+import '../../widgets/notification_bell_button.dart';
 import '../login/login_demo_page.dart';
 import 'orders/kelola_pesanan_page.dart';
 import 'products/kelola_produk_page.dart';
@@ -168,6 +169,11 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
                       ),
                     ),
                     const SizedBox(width: 4),
+                    // Notification Bell Icon with Unread Badge
+                    const NotificationBellButton(
+                      iconColor: Color(0xFF0B2342),
+                      iconSize: 21,
+                    ),
                     // Settings icon button
                     IconButton(
                       onPressed: () => _openAdminSettings(account),

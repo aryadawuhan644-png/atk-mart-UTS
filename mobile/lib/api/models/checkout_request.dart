@@ -9,6 +9,8 @@ class CheckoutRequest {
   final int? kurirId;
   final String metodePembayaran;
   final int? alamatId;
+  final int? quotedAlamatId;
+  final String? quoteToken;
   final String? rajaongkirCourier;
   final String? rajaongkirService;
   final List<int>? itemIds;
@@ -21,6 +23,8 @@ class CheckoutRequest {
     this.kurirId,
     required this.metodePembayaran,
     this.alamatId,
+    this.quotedAlamatId,
+    this.quoteToken,
     this.rajaongkirCourier,
     this.rajaongkirService,
     this.itemIds,
@@ -37,6 +41,12 @@ class CheckoutRequest {
     if (kurirId != null) map['kurir_id'] = kurirId;
     if (alamatId != null) {
       map['alamat_id'] = alamatId;
+    }
+    if (quotedAlamatId != null) {
+      map['quoted_alamat_id'] = quotedAlamatId;
+    }
+    if (quoteToken != null && quoteToken!.isNotEmpty) {
+      map['quote_token'] = quoteToken;
     }
     if (rajaongkirCourier != null && rajaongkirService != null) {
       map['rajaongkir_courier'] = rajaongkirCourier;

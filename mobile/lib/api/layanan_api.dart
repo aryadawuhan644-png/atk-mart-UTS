@@ -164,12 +164,15 @@ class LayananApi {
 
   final http.Client _client;
   static const Duration _timeout = Duration(seconds: 15);
+  static const Duration productImageUploadTimeout = Duration(seconds: 30);
+  final Duration _productUploadTimeout;
   static final Map<String, Future<dynamic>> _inFlightRequests = {};
 
   http.Client get client => _client;
 
-  LayananApi({http.Client? client})
-    : _client = client ?? _mockClient ?? http.Client();
+  LayananApi({http.Client? client, Duration? productUploadTimeout})
+    : _client = client ?? _mockClient ?? http.Client(),
+      _productUploadTimeout = productUploadTimeout ?? productImageUploadTimeout;
 
   /// Menyatukan request identik yang sedang berjalan (in-flight request deduplication).
   /// Mencegah network roundtrip ganda saat beberapa widget/provider memanggil endpoint yang sama bersamaan.
@@ -588,7 +591,7 @@ class LayananApi {
         return http.Response.fromStream(streamed);
       },
       (data) => Product.fromJson(data as Map<String, dynamic>),
-      timeout: const Duration(seconds: 60),
+      timeout: _productUploadTimeout,
     );
   }
 
@@ -958,6 +961,14 @@ class LayananApi {
     (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
   );
 
+  Future<Map<String, dynamic>> fetchDeliveryRange(int alamatId) => _request(
+    () => _client.get(
+      _uri('/alamat/$alamatId/delivery-range'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => Map<String, dynamic>.from(data as Map),
+  );
+
   // ---------------------------------------------------------------------------
   // Wilayah Kota Malang (Laravolt) & Ongkir RajaOngkir V2
   // ---------------------------------------------------------------------------
@@ -981,6 +992,60 @@ class LayananApi {
           headers: const {'Accept': 'application/json'},
         ),
         (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  // ---------------------------------------------------------------------------
+  // Wilayah Administratif Nasional (Laravolt) & Reverse Geocoding (Stage 8D)
+  // ---------------------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> fetchProvinces() => _request(
+        () => _client.get(
+          _uri('/wilayah/provinces'),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> fetchCities(String provinceCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/cities', {'province_code': provinceCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> fetchDistricts(String cityCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/districts', {'city_code': cityCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> fetchVillages(String districtCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/villages', {'district_code': districtCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<Map<String, dynamic>> reverseGeocode({
+    required double lat,
+    required double lng,
+  }) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/reverse-geocode', {
+            'lat': lat.toString(),
+            'lng': lng.toString(),
+          }),
+          headers: ApiConfig.defaultHeaders(),
+        ),
+        (data) => data as Map<String, dynamic>,
       );
 
   Future<List<Map<String, dynamic>>> searchRajaOngkirDestination(String search) =>

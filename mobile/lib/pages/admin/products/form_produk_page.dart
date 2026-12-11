@@ -13,10 +13,16 @@ import '../../../main.dart'
         SessionPengguna;
 import '../../../widgets/produk_image_widget.dart' show ImageCacheConfig;
 import '../../../providers/admin_products_provider.dart';
+import '../../../services/product_image_upload_service.dart';
 
 class FormProdukPage extends ConsumerStatefulWidget {
   final Product? produk;
-  const FormProdukPage({this.produk, super.key});
+  final ProductImageUploadService? imageUploadService;
+  const FormProdukPage({
+    this.produk,
+    this.imageUploadService,
+    super.key,
+  });
 
   @override
   ConsumerState<FormProdukPage> createState() => _FormProdukPageState();
@@ -40,7 +46,9 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
 
   XFile? _selectedImageFile;
   Uint8List? _selectedImageBytes;
-  final ImagePicker _imagePicker = ImagePicker();
+  PreparedProductImage? _preparedImage;
+  bool _isPreparingImage = false;
+  late final ProductImageUploadService _imageUploadService;
 
   bool _gambarDihapus = false;
   Map<String, String> _fieldErrors = {};
@@ -53,6 +61,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
   bool get _isEditMode => widget.produk != null;
 
   String get _selectedImageSizeLabel {
+    if (_preparedImage != null) return _preparedImage!.formattedSize;
     if (_selectedImageBytes == null) return '';
     final bytes = _selectedImageBytes!.lengthInBytes;
     if (bytes >= 1024 * 1024) return '${(bytes / (1024 * 1024)).toStringAsFixed(2)} MB';
@@ -60,32 +69,51 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
   }
 
   Future<void> _pickImage() async {
+    if (_isPreparingImage || ref.read(formProdukLoadingProvider)) return;
+
+    setState(() {
+      _isPreparingImage = true;
+    });
+
     try {
-      final picked = await _imagePicker.pickImage(source: ImageSource.gallery, maxWidth: 1920, maxHeight: 1920, imageQuality: 80);
-      if (picked != null) {
-        final bytes = await picked.readAsBytes();
-        if (bytes.lengthInBytes > 2 * 1024 * 1024) {
-          final sizeMb = (bytes.lengthInBytes / (1024 * 1024)).toStringAsFixed(2);
-          if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Ukuran foto ($sizeMb MB) melebihi batas maksimal 2 MB. Silakan pilih gambar lain.'),
-              backgroundColor: const Color(0xFFB91C1C),
-              behavior: SnackBarBehavior.floating,
-            ),
-          );
-          return;
-        }
+      final result = await _imageUploadService.pickFromGallery();
+      if (!mounted) return;
+      if (result == null) {
+        return;
+      }
+
+      setState(() {
+        _selectedImageFile = result.sourceFile;
+        _preparedImage = result.prepared;
+        _selectedImageBytes = result.prepared.bytes;
+      });
+    } on ProductImageException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.message),
+          backgroundColor: const Color(0xFFB91C1C),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 5),
+        ),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memproses gambar yang dipilih. Silakan pilih gambar lain.'),
+          backgroundColor: Color(0xFFB91C1C),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
         setState(() {
-          _selectedImageFile = picked;
-          _selectedImageBytes = bytes;
+          _isPreparingImage = false;
         });
       }
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal memilih gambar dari galeri: $e'), backgroundColor: const Color(0xFFB91C1C), behavior: SnackBarBehavior.floating),
-      );
     }
   }
 
@@ -93,6 +121,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
     setState(() {
       _selectedImageFile = null;
       _selectedImageBytes = null;
+      _preparedImage = null;
     });
   }
 
@@ -143,6 +172,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
   @override
   void initState() {
     super.initState();
+    _imageUploadService = widget.imageUploadService ?? ProductImageUploadService();
     final p = widget.produk;
     _namaCtrl = TextEditingController(text: p?.nama ?? '');
     _hargaCtrl = TextEditingController(text: p != null ? '${p.harga}' : '');
@@ -194,7 +224,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
   }
 
   Future<void> _submit() async {
-    if (ref.read(formProdukLoadingProvider)) return;
+    if (ref.read(formProdukLoadingProvider) || _isPreparingImage) return;
     if (!_formKey.currentState!.validate()) return;
 
     for (int i = 0; i < _grosirTiers.length; i++) {
@@ -246,13 +276,15 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
               id: widget.produk!.id,
               payload: payload,
               gambarFile: _selectedImageFile,
-              gambarBytes: _selectedImageBytes,
+              gambarBytes: _preparedImage?.bytes ?? _selectedImageBytes,
+              gambarNama: _preparedImage?.fileName,
             );
       } else {
         savedProduk = await ref.read(kelolaProdukProvider.notifier).tambahProduk(
               payload: payload,
               gambarFile: _selectedImageFile,
-              gambarBytes: _selectedImageBytes,
+              gambarBytes: _preparedImage?.bytes ?? _selectedImageBytes,
+              gambarNama: _preparedImage?.fileName,
             );
       }
 
@@ -284,8 +316,22 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
       );
     } on RequestTimeoutException catch (e) {
       if (!mounted) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      final timeoutMsg = _selectedImageBytes != null
+          ? 'Upload gambar melebihi batas waktu 30 detik. Periksa koneksi internet lalu coba lagi.'
+          : 'Gagal menyimpan produk: ${e.message}';
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Gagal menyimpan produk: ${e.message}'), backgroundColor: const Color(0xFFB91C1C), behavior: SnackBarBehavior.floating),
+        SnackBar(
+          content: Text(timeoutMsg),
+          backgroundColor: const Color(0xFFB91C1C),
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 6),
+          action: SnackBarAction(
+            label: 'Coba Lagi',
+            textColor: Colors.white,
+            onPressed: _submit,
+          ),
+        ),
       );
     } on NetworkException catch (e) {
       if (!mounted) return;
@@ -535,7 +581,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          _selectedImageBytes != null ? 'Sedang mengunggah foto & menyimpan data produk (maks. 60 dtk)...' : 'Sedang menyimpan data produk...',
+                          _selectedImageBytes != null ? 'Sedang mengunggah foto & menyimpan data produk (maks. 30 dtk)...' : 'Sedang menyimpan data produk...',
                           style: const TextStyle(fontSize: 13, color: Color(0xFF1E40AF), fontWeight: FontWeight.w500),
                         ),
                       ),
@@ -554,7 +600,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
                     foregroundColor: Colors.white,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                   ),
-                  onPressed: isSubmitting ? null : _submit,
+                  onPressed: (isSubmitting || _isPreparingImage) ? null : _submit,
                   child: isSubmitting
                       ? Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -624,14 +670,14 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.photo_library_outlined, size: 18),
                         label: const Text('Ganti Gambar Lain'),
-                        onPressed: isSubmitting ? null : _pickImage,
+                        onPressed: (isSubmitting || _isPreparingImage) ? null : _pickImage,
                       ),
                     ),
                     const SizedBox(width: 8),
                     IconButton(
                       icon: const Icon(Icons.delete_outline, color: Color(0xFFB91C1C)),
                       tooltip: 'Batalkan pilihan gambar ini',
-                      onPressed: isSubmitting ? null : _clearSelectedImage,
+                      onPressed: (isSubmitting || _isPreparingImage) ? null : _clearSelectedImage,
                     ),
                   ],
                 ),
@@ -661,7 +707,7 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
                       child: OutlinedButton.icon(
                         icon: const Icon(Icons.edit_outlined, size: 18),
                         label: const Text('Ganti Gambar dari Galeri'),
-                        onPressed: (isSubmitting || isDeletingGambar) ? null : _pickImage,
+                        onPressed: (isSubmitting || isDeletingGambar || _isPreparingImage) ? null : _pickImage,
                       ),
                     ),
                     if (SessionPengguna.isPengelola) ...[
@@ -708,8 +754,8 @@ class _FormProdukPageState extends ConsumerState<FormProdukPage> {
                   child: ElevatedButton.icon(
                     style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF0B2342), foregroundColor: Colors.white, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8))),
                     icon: const Icon(Icons.photo_library_outlined, size: 18),
-                    label: const Text('Pilih Gambar dari Galeri'),
-                    onPressed: isSubmitting ? null : _pickImage,
+                    label: Text(_isPreparingImage ? 'Memproses gambar...' : 'Pilih Gambar dari Galeri'),
+                    onPressed: (isSubmitting || _isPreparingImage) ? null : _pickImage,
                   ),
                 ),
               ],

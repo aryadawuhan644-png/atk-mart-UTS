@@ -562,6 +562,31 @@ class PembayaranController extends Controller
                     'catatan' => 'Status pembayaran disinkronkan dari Midtrans Get Status API.',
                     'metadata' => $statusData,
                 ]);
+
+                if ($statusLama !== Pembayaran::STATUS_DIBAYAR && $locked->pesanan) {
+                    $payEvent = new \App\Events\PaymentConfirmed(
+                        pembayaranId: (int) $locked->id,
+                        pesananId: (int) $locked->pesanan_id,
+                        nomorPesanan: (string) $locked->pesanan->nomor_pesanan,
+                        pelangganId: (int) $locked->pesanan->pelanggan_id,
+                        nominal: (int) $locked->nominal,
+                        metodePembayaran: (string) ($locked->metodePembayaran?->kode ?? 'qris'),
+                        aktor: 'sistem',
+                    );
+                    event($payEvent);
+                    if (isset($pesananUpdates['status']) && $pesananUpdates['status'] === 'menunggu_konfirmasi') {
+                        $statusEvent = new \App\Events\OrderStatusChanged(
+                            pesananId: (int) $locked->pesanan->id,
+                            nomorPesanan: (string) $locked->pesanan->nomor_pesanan,
+                            pelangganId: (int) $locked->pesanan->pelanggan_id,
+                            statusLama: 'menunggu_pembayaran',
+                            statusBaru: 'menunggu_konfirmasi',
+                            aktor: 'sistem',
+                            catatan: 'Pembayaran Midtrans berhasil diverifikasi.',
+                        );
+                        event($statusEvent);
+                    }
+                }
             } elseif (in_array($transactionStatus, ['expire', 'deny', 'cancel', 'failure'], true)) {
                 $percobaanBaru = (int) $locked->jumlah_percobaan + 1;
                 $terkunci = $percobaanBaru >= Pembayaran::MAX_ATTEMPTS;
@@ -701,6 +726,31 @@ class PembayaranController extends Controller
                     'catatan' => 'Pembayaran QRIS berhasil diverifikasi.',
                     'metadata' => $payload,
                 ]);
+
+                if ($statusLama !== Pembayaran::STATUS_DIBAYAR && $pesanan) {
+                    $payEvent = new \App\Events\PaymentConfirmed(
+                        pembayaranId: (int) $pembayaran->id,
+                        pesananId: (int) $pembayaran->pesanan_id,
+                        nomorPesanan: (string) $pesanan->nomor_pesanan,
+                        pelangganId: (int) $pesanan->pelanggan_id,
+                        nominal: (int) $pembayaran->nominal,
+                        metodePembayaran: (string) ($pembayaran->metodePembayaran?->kode ?? 'qris'),
+                        aktor: 'webhook',
+                    );
+                    event($payEvent);
+                    if (isset($pesananUpdates['status']) && $pesananUpdates['status'] === 'menunggu_konfirmasi') {
+                        $statusEvent = new \App\Events\OrderStatusChanged(
+                            pesananId: (int) $pesanan->id,
+                            nomorPesanan: (string) $pesanan->nomor_pesanan,
+                            pelangganId: (int) $pesanan->pelanggan_id,
+                            statusLama: 'menunggu_pembayaran',
+                            statusBaru: 'menunggu_konfirmasi',
+                            aktor: 'webhook',
+                            catatan: 'Pembayaran Midtrans berhasil diverifikasi.',
+                        );
+                        event($statusEvent);
+                    }
+                }
             } elseif ($transactionStatus === 'pending') {
                 RiwayatPembayaran::create([
                     'pembayaran_id' => $pembayaran->id,
@@ -814,6 +864,19 @@ class PembayaranController extends Controller
                     'aktor' => 'pengelola',
                     'catatan' => 'Bukti transfer disetujui oleh pengelola.',
                 ]);
+
+                if ($statusLama !== Pembayaran::STATUS_DIBAYAR && $pembayaran->pesanan) {
+                    $payEvent = new \App\Events\PaymentConfirmed(
+                        pembayaranId: (int) $pembayaran->id,
+                        pesananId: (int) $pembayaran->pesanan_id,
+                        nomorPesanan: (string) $pembayaran->pesanan->nomor_pesanan,
+                        pelangganId: (int) $pembayaran->pesanan->pelanggan_id,
+                        nominal: (int) $pembayaran->nominal,
+                        metodePembayaran: (string) ($pembayaran->metodePembayaran?->kode ?? 'transfer_manual'),
+                        aktor: 'pengelola',
+                    );
+                    event($payEvent);
+                }
             } else {
                 $percobaanBaru = (int) $pembayaran->jumlah_percobaan + 1;
                 $terkunci = $percobaanBaru >= Pembayaran::MAX_ATTEMPTS;
@@ -933,6 +996,19 @@ class PembayaranController extends Controller
                 'catatan' => $request->input('catatan', "Status COD diperbarui menjadi {$statusBaru}."),
             ]);
 
+            if ($statusLama !== Pembayaran::STATUS_DIBAYAR && $statusBaru === Pembayaran::STATUS_DIBAYAR && $pembayaran->pesanan) {
+                $payEvent = new \App\Events\PaymentConfirmed(
+                    pembayaranId: (int) $pembayaran->id,
+                    pesananId: (int) $pembayaran->pesanan_id,
+                    nomorPesanan: (string) $pembayaran->pesanan->nomor_pesanan,
+                    pelangganId: (int) $pembayaran->pesanan->pelanggan_id,
+                    nominal: (int) $pembayaran->nominal,
+                    metodePembayaran: (string) ($pembayaran->metodePembayaran?->kode ?? 'tunai_di_tempat'),
+                    aktor: 'pengelola',
+                );
+                event($payEvent);
+            }
+
             $pembayaran->load(['metodePembayaran', 'pesanan', 'riwayat']);
 
             return response()->json([
@@ -979,7 +1055,7 @@ class PembayaranController extends Controller
                 ], 422);
             }
 
-            Refund::create([
+            $refund = Refund::create([
                 'pembayaran_id' => $pembayaran->id,
                 'pesanan_id' => $pesanan->id,
                 'pelanggan_id' => $pesanan->pelanggan_id,
@@ -992,6 +1068,20 @@ class PembayaranController extends Controller
             ]);
 
             $pembayaran->update(['status_refund' => Refund::STATUS_MENUNGGU_PERSETUJUAN]);
+
+            $refundEvent = new \App\Events\RefundStatusChanged(
+                refundId: (int) $refund->id,
+                pembayaranId: (int) $pembayaran->id,
+                pesananId: (int) $pesanan->id,
+                nomorPesanan: (string) $pesanan->nomor_pesanan,
+                pelangganId: (int) $pesanan->pelanggan_id,
+                nominal: (int) $pembayaran->nominal,
+                statusLama: null,
+                statusBaru: Refund::STATUS_MENUNGGU_PERSETUJUAN,
+                aktor: 'pembeli',
+                catatan: (string) $data['alasan'],
+            );
+            event($refundEvent);
 
             RiwayatPembayaran::create([
                 'pembayaran_id' => $pembayaran->id,

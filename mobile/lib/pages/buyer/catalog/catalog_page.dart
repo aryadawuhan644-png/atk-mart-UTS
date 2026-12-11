@@ -10,6 +10,8 @@ import '../../../main.dart' show SessionPengguna, formatAppErrorMessage, produkU
 import '../../auth/login_page.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/catalog_provider.dart';
+import '../../../providers/notification_provider.dart';
+import '../../../widgets/notification_bell_button.dart';
 import '../../../widgets/product_card.dart';
 import '../cart/cart_page.dart';
 import 'product_detail_page.dart';
@@ -42,6 +44,9 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
 
   Future<void> handleReload() async {
     await ref.read(catalogProvider.notifier).refresh();
+    if (SessionPengguna.isLoggedIn && ref.read(authProvider).isAuthenticated) {
+      ref.read(notificationProvider.notifier).refreshUnreadCount();
+    }
   }
 
   void reload() {
@@ -258,6 +263,8 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                             ],
                           ),
                         ),
+                        // Notification Bell Icon with Unread Badge
+                        const NotificationBellButton(),
                         // Top Cart Icon with Badge
                         IconButton(
                           icon: const AnimatedCartBadgeIcon(

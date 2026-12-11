@@ -16,10 +16,15 @@ dependencies:
   shared_preferences: ^2.5.3
   uuid: ^4.4.0
   image_picker: ^1.1.2
+  image: ^4.5.4
   flutter_riverpod: ^3.4.3
   flutter_secure_storage: ^11.2.0
   flutter_map: ^8.4.0
   latlong2: ^0.10.1
+  geolocator: ^14.0.0
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
+  flutter_local_notifications: 19.5.0
 
 dev_dependencies:
   flutter_test:

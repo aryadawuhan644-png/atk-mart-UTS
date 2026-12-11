@@ -3,12 +3,15 @@
 use App\Http\Controllers\Api\AlamatController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\CheckoutController;
+use App\Http\Controllers\Api\DeviceTokenController;
 use App\Http\Controllers\Api\KeranjangController;
 use App\Http\Controllers\Api\KurirController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OngkirController;
 use App\Http\Controllers\Api\PembayaranController;
 use App\Http\Controllers\Api\PesananController;
 use App\Http\Controllers\Api\ProdukController;
+use App\Http\Controllers\Api\StoreLocationController;
 use App\Http\Controllers\Api\WilayahController;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +30,11 @@ Route::get('/produk/{id}', [ProdukController::class, 'show']);
 Route::get('/kurir', [KurirController::class, 'index']);
 Route::get('/wilayah/malang/kecamatan', [WilayahController::class, 'kecamatanMalang']);
 Route::get('/wilayah/malang/kelurahan', [WilayahController::class, 'kelurahanMalang']);
+Route::get('/wilayah/provinces', [WilayahController::class, 'provinces']);
+Route::get('/wilayah/cities', [WilayahController::class, 'cities']);
+Route::get('/wilayah/districts', [WilayahController::class, 'districts']);
+Route::get('/wilayah/villages', [WilayahController::class, 'villages']);
+Route::get('/store-location', [StoreLocationController::class, 'show']);
 Route::get('/ongkir/destination', [OngkirController::class, 'searchDestination']);
 
 // Endpoint Autentikasi Sanctum (Profil, Alamat, & Logout)
@@ -39,11 +47,25 @@ Route::middleware(['auth:sanctum'])->group(function () {
     Route::put('/alamat/{id}', [AlamatController::class, 'update']);
     Route::delete('/alamat/{id}', [AlamatController::class, 'destroy']);
     Route::patch('/alamat/{id}/default', [AlamatController::class, 'setDefault']);
+    Route::get('/alamat/{id}/delivery-range', [AlamatController::class, 'deliveryRange']);
     Route::post('/ongkir/calculate', [OngkirController::class, 'calculate']);
+
+    // Notification Center (Pengguna Login: Pembeli & Pengelola)
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::get('/notifications/unread-count', [NotificationController::class, 'unreadCount']);
+    Route::patch('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
+    Route::get('/notifications/{id}', [NotificationController::class, 'show'])->whereNumber('id');
+    Route::patch('/notifications/{id}/read', [NotificationController::class, 'markAsRead'])->whereNumber('id');
+
+    // Device Tokens FCM (Pengguna Login)
+    Route::post('/device-tokens', [DeviceTokenController::class, 'store']);
+    Route::delete('/device-tokens', [DeviceTokenController::class, 'destroy']);
 });
 
 // Endpoint dengan Autentikasi (Sanctum + Fallback Token Statis)
 Route::middleware(['auth.statis'])->group(function () {
+    Route::get('/wilayah/reverse-geocode', [WilayahController::class, 'reverseGeocode'])
+        ->middleware('throttle:30,1');
     // Pengelola: Kelola Produk CRUD
     Route::middleware(['role:pengelola'])->group(function () {
         Route::post('/produk', [ProdukController::class, 'store']);

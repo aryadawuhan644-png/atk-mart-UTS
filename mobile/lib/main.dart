@@ -1,6 +1,8 @@
 // lib/main.dart
 // Entry point for ATK Mart mobile app.
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,9 +12,11 @@ import 'widgets/offline_banner.dart';
 import 'api/api_config.dart';
 import 'providers/auth_provider.dart';
 import 'api/layanan_api.dart';
+import 'core/app_navigator.dart';
 import 'core/motion.dart';
 import 'pages/admin/dashboard_page.dart';
 import 'pages/buyer/buyer_shell_page.dart';
+import 'services/fcm_service.dart';
 import 'theme/app_theme.dart';
 
 // Re-exports untuk kompatibilitas test dan import eksternal
@@ -40,6 +44,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiConfig.initLocalConfig();
   await AdminPreferences.initialize();
+  await FcmService.initializeFirebase();
   runApp(const ProviderScope(child: AtkMartApp()));
 }
 
@@ -152,7 +157,8 @@ class SessionPengguna {
   static bool get isPengelola => _currentAccount?.role == 'pengelola';
 
   static void addListener(void Function() listener) => _listeners.add(listener);
-  static void removeListener(void Function() listener) => _listeners.remove(listener);
+  static void removeListener(void Function() listener) =>
+      _listeners.remove(listener);
   static void _notifyListeners() {
     for (final l in List.of(_listeners)) {
       l();
@@ -191,6 +197,7 @@ class AtkMartApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: AdminPreferences.themeMode,
       builder: (context, themeMode, _) => MaterialApp(
+        navigatorKey: appNavigatorKey,
         title: 'ATK Mart',
         debugShowCheckedModeBanner: false,
         builder: (context, child) => Column(
@@ -222,7 +229,6 @@ class AtkMartApp extends StatelessWidget {
   }
 }
 
-
 // ---------------------------------------------------------------------------
 // Splash Screen — ditampilkan saat aplikasi pertama kali dibuka
 // ---------------------------------------------------------------------------
@@ -253,9 +259,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       duration: const Duration(milliseconds: 900),
     );
     _fadeAnim = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
-    _scaleAnim = Tween<double>(begin: 0.80, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 0.80,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack));
     _ctrl.forward();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _navigate();
@@ -278,13 +285,14 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
       context,
       PageRouteBuilder(
         pageBuilder: (context2, anim, secondary) => dest,
-        transitionsBuilder: (context2, anim, secondary, child) => FadeTransition(
-          opacity: anim,
-          child: child,
-        ),
+        transitionsBuilder: (context2, anim, secondary, child) =>
+            FadeTransition(opacity: anim, child: child),
         transitionDuration: const Duration(milliseconds: 400),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ref.read(fcmServiceProvider).onNavigatorReady());
+    });
   }
 
   @override
@@ -362,6 +370,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     );
   }
 }
+
 // ---------------------------------------------------------------------------
 // Notifier sinkronisasi data produk global
 // ---------------------------------------------------------------------------

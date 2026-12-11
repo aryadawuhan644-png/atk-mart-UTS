@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,9 +9,11 @@ import '../api/token_storage.dart';
 import '../core/connectivity_state.dart';
 import '../core/offline_cache.dart';
 import '../main.dart' show DemoAccount, SessionPengguna, formatAppErrorMessage;
+import '../services/fcm_service.dart';
 import 'alamat_provider.dart';
 import 'cart_provider.dart';
 import 'checkout_provider.dart';
+import 'notification_provider.dart';
 import 'orders_provider.dart';
 
 class AuthUser {
@@ -41,7 +45,8 @@ class AuthUser {
       phone: userMap['phone'] as String?,
       role: (userMap['role'] as String?) ?? 'pembeli',
       pelangganId: (pelangganMap?['id'] as num?)?.toInt() ?? 0,
-      pelangganNama: (pelangganMap?['nama'] as String?) ??
+      pelangganNama:
+          (pelangganMap?['nama'] as String?) ??
           ((userMap['name'] as String?) ?? ''),
     );
   }
@@ -106,11 +111,7 @@ class AuthNotifier extends Notifier<AuthState> {
     OfflineCache.setActiveUserScope(user.id.toString());
     ApiConfig.setDemoSession(token: token, role: user.role);
     SessionPengguna.login(user.toDemoAccount(token));
-    state = AuthState(
-      user: user,
-      isLoading: false,
-      isInitialized: true,
-    );
+    state = AuthState(user: user, isLoading: false, isInitialized: true);
   }
 
   Future<void> checkSession() async {
@@ -132,10 +133,14 @@ class AuthNotifier extends Notifier<AuthState> {
       if (!user.role.contains('pengelola')) {
         await ref.read(cartProvider.notifier).loadKeranjang();
       }
+      ref.read(notificationProvider.notifier).reset();
+      ref.read(notificationProvider.notifier).refreshUnreadCount();
+      unawaited(ref.read(fcmServiceProvider).syncTokenOnAuthenticated());
     } on UnauthorizedException {
       await OfflineCache.clearUserCaches();
       await _storage.deleteToken();
       SessionPengguna.logout();
+      ref.read(notificationProvider.notifier).reset();
       state = const AuthState(isLoading: false, isInitialized: true);
     } catch (e) {
       if (e is NetworkException || e is RequestTimeoutException) {
@@ -148,6 +153,9 @@ class AuthNotifier extends Notifier<AuthState> {
           if (!user.role.contains('pengelola')) {
             await ref.read(cartProvider.notifier).loadKeranjang();
           }
+          ref.read(notificationProvider.notifier).reset();
+          ref.read(notificationProvider.notifier).refreshUnreadCount();
+          unawaited(ref.read(fcmServiceProvider).syncTokenOnAuthenticated());
           return;
         }
       }
@@ -175,6 +183,9 @@ class AuthNotifier extends Notifier<AuthState> {
       ref.invalidate(riwayatPesananProvider);
       ref.invalidate(alamatProvider);
       ref.invalidate(checkoutProvider);
+      ref.read(notificationProvider.notifier).reset();
+      ref.read(notificationProvider.notifier).refreshUnreadCount();
+      unawaited(ref.read(fcmServiceProvider).syncTokenOnAuthenticated());
 
       if (!user.role.contains('pengelola')) {
         await ref.read(cartProvider.notifier).loadKeranjang();
@@ -184,10 +195,7 @@ class AuthNotifier extends Notifier<AuthState> {
       final msg = (e is NetworkException || e is RequestTimeoutException)
           ? 'Tidak dapat masuk karena perangkat sedang offline. Sambungkan internet untuk login.'
           : formatAppErrorMessage(e);
-      state = state.copyWith(
-        isLoading: false,
-        error: msg,
-      );
+      state = state.copyWith(isLoading: false, error: msg);
       if (e is NetworkException || e is RequestTimeoutException) {
         throw NetworkException(msg);
       }
@@ -217,19 +225,23 @@ class AuthNotifier extends Notifier<AuthState> {
       _applySession(user, token);
 
       await ref.read(cartProvider.notifier).loadKeranjang();
+      ref.read(notificationProvider.notifier).reset();
+      ref.read(notificationProvider.notifier).refreshUnreadCount();
+      unawaited(ref.read(fcmServiceProvider).syncTokenOnAuthenticated());
       return user;
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: formatAppErrorMessage(e),
-      );
+      state = state.copyWith(isLoading: false, error: formatAppErrorMessage(e));
       rethrow;
     }
   }
 
   Future<void> logout() async {
-    final loggedOutUserId = state.user?.id.toString() ?? OfflineCache.activeUserScope;
+    final loggedOutUserId =
+        state.user?.id.toString() ?? OfflineCache.activeUserScope;
     state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      await ref.read(fcmServiceProvider).onLogout();
+    } catch (_) {}
     try {
       await _api.logout();
     } catch (_) {
@@ -245,6 +257,7 @@ class AuthNotifier extends Notifier<AuthState> {
       ApiConfig.clearDemoSession();
       SessionPengguna.logout();
       ref.read(cartProvider.notifier).reset();
+      ref.read(notificationProvider.notifier).reset();
       ref.invalidate(pesananSayaProvider);
       ref.invalidate(riwayatPesananProvider);
       ref.invalidate(alamatProvider);

@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>@yield('title', 'Dashboard Pengelola') — ATK Mart Aoen</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    @stack('styles')
 </head>
 <body class="bg-slate-50 text-slate-800 antialiased">
 <div class="min-h-screen flex">
@@ -26,6 +27,7 @@
                     ['route' => 'admin.refund.index', 'label' => 'Pengembalian Dana', 'match' => 'admin.refund.*'],
                     ['route' => 'admin.pengiriman.index', 'label' => 'Pengiriman', 'match' => 'admin.pengiriman.*'],
                     ['route' => 'admin.laporan', 'label' => 'Laporan', 'match' => 'admin.laporan*'],
+                    ['route' => 'admin.pengaturan-toko.index', 'label' => 'Pengaturan Toko', 'match' => 'admin.pengaturan-toko.*'],
                     ['route' => 'admin.profil', 'label' => 'Pengaturan Profil', 'match' => 'admin.profil*'],
                 ];
             @endphp
@@ -77,5 +79,6 @@
         </main>
     </div>
 </div>
+@stack('scripts')
 </body>
 </html>

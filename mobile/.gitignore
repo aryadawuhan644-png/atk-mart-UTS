@@ -51,3 +51,5 @@ app.*.map.json
 # Local configuration and secrets
 assets/config/env.json
 dart_defines/local_*.json
+
+/android/app/google-services.json

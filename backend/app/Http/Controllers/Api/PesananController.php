@@ -372,13 +372,27 @@ class PesananController extends Controller
             $pesanan->status = $statusBaru;
             $pesanan->save();
 
+            $catatanStatus = $request->catatan ?: "Status diperbarui menjadi {$statusBaru} oleh {$role}";
             RiwayatStatusPesanan::create([
                 'pesanan_id' => $pesanan->id,
                 'status_lama' => $statusLama,
                 'status_baru' => $statusBaru,
                 'aktor' => $role,
-                'catatan' => $request->catatan ?: "Status diperbarui menjadi {$statusBaru} oleh {$role}",
+                'catatan' => $catatanStatus,
             ]);
+
+            if ($statusLama !== $statusBaru) {
+                $statusEvent = new \App\Events\OrderStatusChanged(
+                    pesananId: (int) $pesanan->id,
+                    nomorPesanan: (string) $pesanan->nomor_pesanan,
+                    pelangganId: (int) $pesanan->pelanggan_id,
+                    statusLama: (string) $statusLama,
+                    statusBaru: (string) $statusBaru,
+                    aktor: (string) $role,
+                    catatan: $catatanStatus,
+                );
+                event($statusEvent);
+            }
         });
 
         return response()->json([
@@ -465,6 +479,19 @@ class PesananController extends Controller
                 'aktor' => 'pembeli',
                 'catatan' => 'Pesanan dibatalkan oleh pembeli sebelum pembayaran.',
             ]);
+
+            if ($statusLama !== 'dibatalkan') {
+                $cancelEvent = new \App\Events\OrderStatusChanged(
+                    pesananId: (int) $pesanan->id,
+                    nomorPesanan: (string) $pesanan->nomor_pesanan,
+                    pelangganId: (int) $pesanan->pelanggan_id,
+                    statusLama: (string) $statusLama,
+                    statusBaru: 'dibatalkan',
+                    aktor: 'pembeli',
+                    catatan: 'Pesanan dibatalkan oleh pembeli sebelum pembayaran.',
+                );
+                event($cancelEvent);
+            }
 
             return response()->json([
                 'status' => 'sukses',

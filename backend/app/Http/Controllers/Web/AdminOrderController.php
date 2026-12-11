@@ -115,13 +115,27 @@ class AdminOrderController extends Controller
 
             $pesanan->update(['status' => $statusBaru]);
 
+            $catatanStatus = $data['catatan'] ?? "Status diperbarui oleh pengelola menjadi {$statusBaru}.";
             RiwayatStatusPesanan::create([
                 'pesanan_id' => $pesanan->id,
                 'status_lama' => $statusLama,
                 'status_baru' => $statusBaru,
                 'aktor' => 'pengelola',
-                'catatan' => $data['catatan'] ?? "Status diperbarui oleh pengelola menjadi {$statusBaru}.",
+                'catatan' => $catatanStatus,
             ]);
+
+            if ($statusLama !== $statusBaru) {
+                $statusEvent = new \App\Events\OrderStatusChanged(
+                    pesananId: (int) $pesanan->id,
+                    nomorPesanan: (string) $pesanan->nomor_pesanan,
+                    pelangganId: (int) $pesanan->pelanggan_id,
+                    statusLama: (string) $statusLama,
+                    statusBaru: (string) $statusBaru,
+                    aktor: 'pengelola',
+                    catatan: $catatanStatus,
+                );
+                event($statusEvent);
+            }
 
             return back()->with('success', "Status pesanan diperbarui menjadi {$statusBaru}.");
         });
@@ -175,6 +189,19 @@ class AdminOrderController extends Controller
                 'aktor' => 'pengelola',
                 'catatan' => $data['catatan'] ?? "Status COD diperbarui menjadi {$statusBaru}.",
             ]);
+
+            if ($statusLama !== Pembayaran::STATUS_DIBAYAR && $statusBaru === Pembayaran::STATUS_DIBAYAR && $pembayaran->pesanan) {
+                $payEvent = new \App\Events\PaymentConfirmed(
+                    pembayaranId: (int) $pembayaran->id,
+                    pesananId: (int) $pembayaran->pesanan_id,
+                    nomorPesanan: (string) $pembayaran->pesanan->nomor_pesanan,
+                    pelangganId: (int) $pembayaran->pesanan->pelanggan_id,
+                    nominal: (int) $pembayaran->nominal,
+                    metodePembayaran: (string) ($pembayaran->metodePembayaran?->kode ?? 'tunai_di_tempat'),
+                    aktor: 'pengelola',
+                );
+                event($payEvent);
+            }
 
             return back()->with('success', "Status pembayaran COD diperbarui menjadi {$statusBaru}.");
         });
@@ -238,16 +265,30 @@ class AdminOrderController extends Controller
     public function prosesRefund(int $id): RedirectResponse
     {
         return DB::transaction(function () use ($id) {
-            $refund = Refund::with('pembayaran')->where('id', $id)->lockForUpdate()->firstOrFail();
+            $refund = Refund::with(['pembayaran', 'pesanan'])->where('id', $id)->lockForUpdate()->firstOrFail();
             if ($refund->status !== Refund::STATUS_MENUNGGU_PERSETUJUAN) {
                 return back()->withErrors(['refund' => 'Pengajuan refund tidak dalam status menunggu persetujuan.']);
             }
+            $statusLama = $refund->status;
             $refund->update([
                 'status' => Refund::STATUS_DIPROSES,
                 'diproses_oleh' => Auth::id(),
                 'diproses_at' => now(),
             ]);
             $refund->pembayaran?->update(['status_refund' => Refund::STATUS_DIPROSES]);
+            $refundEvent = new \App\Events\RefundStatusChanged(
+                refundId: (int) $refund->id,
+                pembayaranId: (int) $refund->pembayaran_id,
+                pesananId: (int) $refund->pesanan_id,
+                nomorPesanan: (string) ($refund->pesanan?->nomor_pesanan ?? ''),
+                pelangganId: (int) $refund->pelanggan_id,
+                nominal: (int) $refund->nominal,
+                statusLama: (string) $statusLama,
+                statusBaru: Refund::STATUS_DIPROSES,
+                aktor: 'pengelola',
+                catatan: 'Pengajuan refund disetujui dan sedang diproses.',
+            );
+            event($refundEvent);
             return back()->with('success', 'Pengajuan refund disetujui dan sedang diproses.');
         });
     }
@@ -256,10 +297,11 @@ class AdminOrderController extends Controller
     {
         $data = $request->validate(['alasan_penolakan' => ['required', 'string', 'max:500']]);
         return DB::transaction(function () use ($id, $data) {
-            $refund = Refund::with('pembayaran')->where('id', $id)->lockForUpdate()->firstOrFail();
+            $refund = Refund::with(['pembayaran', 'pesanan'])->where('id', $id)->lockForUpdate()->firstOrFail();
             if (!in_array($refund->status, [Refund::STATUS_MENUNGGU_PERSETUJUAN, Refund::STATUS_DIPROSES], true)) {
                 return back()->withErrors(['refund' => 'Pengajuan refund tidak dapat ditolak pada status ini.']);
             }
+            $statusLama = $refund->status;
             $refund->update([
                 'status' => Refund::STATUS_DITOLAK,
                 'alasan_penolakan' => $data['alasan_penolakan'],
@@ -267,6 +309,19 @@ class AdminOrderController extends Controller
                 'diproses_at' => now(),
             ]);
             $refund->pembayaran?->update(['status_refund' => Refund::STATUS_DITOLAK]);
+            $refundEvent = new \App\Events\RefundStatusChanged(
+                refundId: (int) $refund->id,
+                pembayaranId: (int) $refund->pembayaran_id,
+                pesananId: (int) $refund->pesanan_id,
+                nomorPesanan: (string) ($refund->pesanan?->nomor_pesanan ?? ''),
+                pelangganId: (int) $refund->pelanggan_id,
+                nominal: (int) $refund->nominal,
+                statusLama: (string) $statusLama,
+                statusBaru: Refund::STATUS_DITOLAK,
+                aktor: 'pengelola',
+                catatan: (string) $data['alasan_penolakan'],
+            );
+            event($refundEvent);
             return back()->with('success', 'Pengajuan refund ditolak.');
         });
     }
@@ -279,10 +334,11 @@ class AdminOrderController extends Controller
         ]);
 
         return DB::transaction(function () use ($request, $id, $data) {
-            $refund = Refund::with('pembayaran')->where('id', $id)->lockForUpdate()->firstOrFail();
+            $refund = Refund::with(['pembayaran.pesanan', 'pesanan'])->where('id', $id)->lockForUpdate()->firstOrFail();
             if ($refund->status !== Refund::STATUS_DIPROSES) {
                 return back()->withErrors(['refund' => 'Refund harus berstatus diproses sebelum dikonfirmasi selesai.']);
             }
+            $statusLama = $refund->status;
             $path = Storage::disk('local')->putFile('bukti_refund', $request->file('bukti_transfer'));
             $refund->update([
                 'status' => Refund::STATUS_BERHASIL,
@@ -295,6 +351,19 @@ class AdminOrderController extends Controller
                 'status_refund' => Refund::STATUS_BERHASIL,
             ]);
             $refund->pembayaran?->pesanan?->update(['status_pembayaran' => 'direfund']);
+            $refundEvent = new \App\Events\RefundStatusChanged(
+                refundId: (int) $refund->id,
+                pembayaranId: (int) $refund->pembayaran_id,
+                pesananId: (int) $refund->pesanan_id,
+                nomorPesanan: (string) ($refund->pesanan?->nomor_pesanan ?? ''),
+                pelangganId: (int) $refund->pelanggan_id,
+                nominal: (int) $refund->nominal,
+                statusLama: (string) $statusLama,
+                statusBaru: Refund::STATUS_BERHASIL,
+                aktor: 'pengelola',
+                catatan: 'Pengembalian dana dikonfirmasi berhasil.',
+            );
+            event($refundEvent);
             return back()->with('success', 'Pengembalian dana dikonfirmasi berhasil.');
         });
     }
