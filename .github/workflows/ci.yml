@@ -1,0 +1,236 @@
+name: ATK Mart CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend-ci:
+    name: Backend Laravel CI (PHP 8.3 & MySQL 8.4.3)
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.4.3
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: atk_mart_testing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    env:
+      DB_CONNECTION: mysql
+      DB_URL: ""
+      DB_HOST: 127.0.0.1
+      DB_PORT: 3306
+      DB_DATABASE: atk_mart_testing
+      DB_USERNAME: root
+      DB_PASSWORD: root
+
+    defaults:
+      run:
+        working-directory: backend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, pdo_mysql, sockets, bcmath, gd, zip
+          coverage: none
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: backend/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('backend/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install Composer dependencies
+        run: composer install --no-interaction --prefer-dist --optimize-autoloader
+
+      - name: Build frontend assets (Vite/Inertia)
+        run: |
+          npm ci
+          npm run build
+
+      - name: Prepare isolated .env.testing and CI database config
+        run: |
+          if [ ! -f .env ]; then
+            cp .env.example .env
+          fi
+          if [ ! -f .env.testing ]; then
+            cp .env.example .env.testing
+          fi
+          php -r "
+            foreach (['.env', '.env.testing'] as \$file) {
+              \$content = file_get_contents(\$file);
+              \$content = preg_replace('/^DB_URL=.*\R?/m', '', \$content);
+              \$content = preg_replace('/^DB_CONNECTION=.*/m', 'DB_CONNECTION=mysql', \$content);
+              \$content = preg_replace('/^DB_HOST=.*/m', 'DB_HOST=127.0.0.1', \$content);
+              \$content = preg_replace('/^DB_PORT=.*/m', 'DB_PORT=3306', \$content);
+              \$content = preg_replace('/^DB_DATABASE=.*/m', 'DB_DATABASE=atk_mart_testing', \$content);
+              \$content = preg_replace('/^DB_USERNAME=.*/m', 'DB_USERNAME=root', \$content);
+              \$content = preg_replace('/^DB_PASSWORD=.*/m', 'DB_PASSWORD=root', \$content);
+              file_put_contents(\$file, \$content);
+            }
+          "
+          php artisan key:generate --force
+          php artisan key:generate --force --env=testing
+          php artisan config:clear --env=testing
+
+      - name: Verify CI database target is atk_mart_testing
+        run: |
+          php -r "
+            require 'vendor/autoload.php';
+            \$app = require 'bootstrap/app.php';
+            \$app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+            \$conn = config('database.default');
+            \$db = config(\"database.connections.\$conn.database\");
+            \$url = config(\"database.connections.\$conn.url\");
+            echo \"Resolved DB connection=\$conn database=\$db url=\" . (\$url ?: 'null') . PHP_EOL;
+            if (\$db !== 'atk_mart_testing' || !empty(\$url)) {
+              fwrite(STDERR, \"Invalid CI database target!\n\");
+              exit(1);
+            }
+          "
+
+      - name: Run migrations and seed testing database
+        run: |
+          php artisan migrate --force --env=testing
+          php artisan laravolt:indonesia:seed --env=testing
+
+      - name: Run backend PHPUnit tests
+        run: php artisan test --no-coverage
+
+  flutter-test:
+    name: Flutter Test
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: true
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Prepare non-secret local asset config
+        run: |
+          if [ ! -f assets/config/env.json ] && [ -f assets/config/env.json.example ]; then
+            cp assets/config/env.json.example assets/config/env.json
+          fi
+
+      - name: Run Flutter static analysis
+        run: flutter analyze --no-pub
+
+      - name: Run Flutter tests
+        run: flutter test --no-pub
+
+  flutter-apk:
+    name: Android APK Build
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: mobile
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.4'
+          cache: true
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('mobile/android/**/*.gradle*', 'mobile/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Prepare non-secret local asset config
+        run: |
+          if [ ! -f assets/config/env.json ] && [ -f assets/config/env.json.example ]; then
+            cp assets/config/env.json.example assets/config/env.json
+          fi
+
+      - name: Configure Firebase (google-services.json)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ ! -f android/app/google-services.json ]; then
+            if [ -n "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+              echo "$GOOGLE_SERVICES_JSON_BASE64" | base64 -d > android/app/google-services.json
+            else
+              echo "Error: mobile/android/app/google-services.json not found and GOOGLE_SERVICES_JSON_BASE64 secret is not set."
+              exit 1
+            fi
+          fi
+
+      - name: Build Android Debug APK
+        run: flutter build apk --debug --no-pub
+
+      - name: Upload Debug APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: atk-mart-debug-apk
+          path: mobile/build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 14
+          if-no-files-found: error
