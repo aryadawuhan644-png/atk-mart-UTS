@@ -310,8 +310,8 @@ void main() {
       expect(find.text('ATK-20261122-00101'), findsWidgets);
       expect(find.text('Buku Tulis Sidu 38 Lembar'), findsOneWidget);
       expect(find.text('Rp 32.000'), findsWidgets);
-      expect(find.text('Simulasi ATM'), findsOneWidget);
-      expect(find.text('Saya Sudah Bayar'), findsOneWidget);
+      expect(find.text('Bayar / Lihat Instruksi'), findsOneWidget);
+      expect(find.text('Batalkan Pesanan'), findsOneWidget);
     });
   });
 }

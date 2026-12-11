@@ -108,36 +108,8 @@ class CheckoutController extends Controller
         $hashPermintaan = hash('sha256', json_encode($payloadToHash));
 
         // 2. Cek apakah kunci idempoten sudah pernah digunakan
-        $kunciRecord = KunciIdempoten::where('pelanggan_id', $pelangganId)
-            ->where('kunci', $kunci)
-            ->first();
-
-        if ($kunciRecord) {
-            if ($kunciRecord->hash_permintaan !== $hashPermintaan) {
-                return response()->json([
-                    'status' => 'gagal',
-                    'code' => '409',
-                    'message' => 'Kunci idempoten sudah digunakan dengan data permintaan berbeda',
-                    'data' => null,
-                ], 409);
-            }
-
-            $pesananLama = Pesanan::find($kunciRecord->pesanan_id);
-            if ($pesananLama) {
-                return response()->json([
-                    'status' => 'sukses',
-                    'code' => '200',
-                    'message' => 'Pesanan lama dikembalikan (idempoten)',
-                    'data' => [
-                        'pesanan_id' => (int) $pesananLama->id,
-                        'nomor_pesanan' => (string) $pesananLama->nomor_pesanan,
-                        'status' => (string) $pesananLama->status,
-                        'subtotal' => (int) $pesananLama->subtotal,
-                        'ongkos_kirim' => (int) $pesananLama->ongkos_kirim,
-                        'total' => (int) $pesananLama->total,
-                    ],
-                ], 200);
-            }
+        if ($idempotentResp = $this->resolveIdempotentOrderResponse($pelangganId, $kunci, $hashPermintaan)) {
+            return $idempotentResp;
         }
 
         // 3. Validasi wilayah Malang (Aturan domain TIM T3 / Section 14)
@@ -178,7 +150,13 @@ class CheckoutController extends Controller
             if (!empty($validated['item_ids'])) {
                 $cartForQuote->whereIn('id', $validated['item_ids']);
             }
-            $beratTotal = $rajaOngkir->cartWeightGrams($cartForQuote->get());
+            $cartItemsForQuote = $cartForQuote->get();
+            if ($cartItemsForQuote->isEmpty()) {
+                if ($idempotentResp = $this->resolveIdempotentOrderResponse($pelangganId, $kunci, $hashPermintaan)) {
+                    return $idempotentResp;
+                }
+            }
+            $beratTotal = $rajaOngkir->cartWeightGrams($cartItemsForQuote);
             $originId = $rajaOngkir->resolveStoreOriginId($storeSetting);
             $destinationId = $rajaOngkir->ensureDestinationId($alamatDipilih);
 
@@ -252,7 +230,24 @@ class CheckoutController extends Controller
 
         // 6. Transaksi Checkout Atomik
         try {
-            $pesanan = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $storeSetting, $originId, $destinationId, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan) {
+            $result = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $storeSetting, $originId, $destinationId, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan) {
+                // Re-cek kunci idempoten di dalam transaksi agar request paralel tidak gagal "Keranjang kosong"
+                // ketika worker lain baru saja commit dan mengosongkan keranjang.
+                $existingIdempotency = KunciIdempoten::where('pelanggan_id', $pelangganId)
+                    ->where('kunci', $kunci)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existingIdempotency) {
+                    if ($existingIdempotency->hash_permintaan !== $hashPermintaan) {
+                        throw new \DomainException('Kunci idempoten sudah digunakan dengan data permintaan berbeda', 409);
+                    }
+                    $existingOrder = Pesanan::find($existingIdempotency->pesanan_id);
+                    if ($existingOrder) {
+                        return ['pesanan' => $existingOrder, 'idempotent' => true];
+                    }
+                }
+
                 // Kunci baris keranjang (hanya item_ids jika dipilih, atau semua jika tidak ditentukan)
                 $cartQuery = Keranjang::where('pelanggan_id', $pelangganId);
                 if (!empty($validated['item_ids'])) {
@@ -433,13 +428,16 @@ class CheckoutController extends Controller
                 );
                 event($orderEvent);
 
-                return $pesanan;
+                return ['pesanan' => $pesanan, 'idempotent' => false];
             });
+
+            $pesanan = $result['pesanan'];
+            $isIdempotent = $result['idempotent'];
 
             return response()->json([
                 'status' => 'sukses',
-                'code' => '201',
-                'message' => 'Pesanan berhasil dibuat',
+                'code' => $isIdempotent ? '200' : '201',
+                'message' => $isIdempotent ? 'Pesanan lama dikembalikan (idempoten)' : 'Pesanan berhasil dibuat',
                 'data' => [
                     'pesanan_id' => (int) $pesanan->id,
                     'nomor_pesanan' => (string) $pesanan->nomor_pesanan,
@@ -448,7 +446,7 @@ class CheckoutController extends Controller
                     'ongkos_kirim' => (int) $pesanan->ongkos_kirim,
                     'total' => (int) $pesanan->total,
                 ],
-            ], 201);
+            ], $isIdempotent ? 200 : 201);
         } catch (\DomainException $e) {
             $code = $e->getCode() ?: 409;
             return response()->json([
@@ -503,5 +501,44 @@ class CheckoutController extends Controller
 
             throw $e;
         }
+    }
+
+    private function resolveIdempotentOrderResponse(int $pelangganId, string $kunci, string $hashPermintaan): ?JsonResponse
+    {
+        $kunciRecord = KunciIdempoten::where('pelanggan_id', $pelangganId)
+            ->where('kunci', $kunci)
+            ->first();
+
+        if (!$kunciRecord) {
+            return null;
+        }
+
+        if ($kunciRecord->hash_permintaan !== $hashPermintaan) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '409',
+                'message' => 'Kunci idempoten sudah digunakan dengan data permintaan berbeda',
+                'data' => null,
+            ], 409);
+        }
+
+        $pesananLama = Pesanan::find($kunciRecord->pesanan_id);
+        if (!$pesananLama) {
+            return null;
+        }
+
+        return response()->json([
+            'status' => 'sukses',
+            'code' => '200',
+            'message' => 'Pesanan lama dikembalikan (idempoten)',
+            'data' => [
+                'pesanan_id' => (int) $pesananLama->id,
+                'nomor_pesanan' => (string) $pesananLama->nomor_pesanan,
+                'status' => (string) $pesananLama->status,
+                'subtotal' => (int) $pesananLama->subtotal,
+                'ongkos_kirim' => (int) $pesananLama->ongkos_kirim,
+                'total' => (int) $pesananLama->total,
+            ],
+        ], 200);
     }
 }

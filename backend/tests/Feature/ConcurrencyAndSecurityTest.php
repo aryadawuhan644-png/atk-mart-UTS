@@ -419,6 +419,14 @@ PHP);
 
             // Pastikan stok TIDAK dikurangi untuk kedua kalinya (tetap utuh)
             $this->assertEquals($stokAwal, $produk->fresh()->stok);
+
+            // Simulasikan Request 3 ketika keranjang sudah kosong karena commit worker lain -> tetap 200 idempoten!
+            Keranjang::where('pelanggan_id', $pelangganId)->delete();
+            $resEmptyCartRetry = $this->withHeader('Authorization', 'Bearer ' . $this->tokenPembeli)
+                ->withHeader('X-Kunci-Idempoten', $kunci)
+                ->postJson('/api/checkout', $payload);
+            $resEmptyCartRetry->assertStatus(200)
+                ->assertJsonPath('data.pesanan_id', $pesanan1->id);
         } finally {
             Keranjang::where('pelanggan_id', $pelangganId)->delete();
             KunciIdempoten::where('kunci', $kunci)->delete();
