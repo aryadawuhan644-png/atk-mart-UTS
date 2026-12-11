@@ -10,31 +10,38 @@ use App\Models\Pesanan;
 use App\Models\Produk;
 use App\Models\User;
 use App\Models\WilayahAntar;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AdminWebDashboardTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private User $pengelola;
     private User $pembeli;
+
+    private string $pengelolaEmail;
+    private string $pembeliEmail;
 
     protected function setUp(): void
     {
         parent::setUp();
 
+        $suffix = uniqid();
+        $this->pengelolaEmail = "pengelola.{$suffix}@atk-mart.test";
+        $this->pembeliEmail = "pembeli.{$suffix}@atk-mart.test";
+
         $this->pengelola = User::create([
             'name' => 'Pengelola ATK Mart',
-            'email' => 'pengelola@atk-mart.test',
+            'email' => $this->pengelolaEmail,
             'password' => Hash::make('AtkMart@2026!Admin'),
             'role' => 'pengelola',
         ]);
 
         $this->pembeli = User::create([
             'name' => 'Pembeli Biasa',
-            'email' => 'pembeli@atk-mart.test',
+            'email' => $this->pembeliEmail,
             'password' => Hash::make('password123'),
             'role' => 'pembeli',
         ]);
@@ -45,13 +52,13 @@ class AdminWebDashboardTest extends TestCase
         $this->get('/login')->assertOk()->assertSee('ATK Mart Aoen');
 
         $this->post('/login', [
-            'email' => 'pengelola@atk-mart.test',
+            'email' => $this->pengelolaEmail,
             'password' => 'wrong-password',
         ])->assertRedirect();
         $this->assertGuest();
 
         $this->post('/login', [
-            'email' => 'pengelola@atk-mart.test',
+            'email' => $this->pengelolaEmail,
             'password' => 'AtkMart@2026!Admin',
         ])->assertRedirect(route('admin.dashboard'));
 
@@ -66,7 +73,7 @@ class AdminWebDashboardTest extends TestCase
         $this->get(route('admin.dashboard'))->assertRedirect(route('login'));
 
         $this->post('/login', [
-            'email' => 'pembeli@atk-mart.test',
+            'email' => $this->pembeliEmail,
             'password' => 'password123',
         ])->assertRedirect();
         $this->assertGuest();
@@ -111,8 +118,9 @@ class AdminWebDashboardTest extends TestCase
         $kur = Kurir::create(['nama' => 'JNE', 'aktif' => true]);
         $qris = MetodePembayaran::firstOrCreate(['kode' => 'qris'], ['nama' => 'QRIS']);
 
+        $orderNum = 'ATK-WEB-' . uniqid();
         $pesanan = Pesanan::create([
-            'nomor_pesanan' => 'ATK-WEB-001',
+            'nomor_pesanan' => $orderNum,
             'pelanggan_id' => $pel->id,
             'nama_penerima' => 'Budi',
             'alamat' => 'Jl. Merdeka',
@@ -130,7 +138,7 @@ class AdminWebDashboardTest extends TestCase
         $pay = Pembayaran::create([
             'pesanan_id' => $pesanan->id,
             'metode_pembayaran_id' => $qris->id,
-            'referensi_transaksi' => 'ATK-WEB-001-QR1',
+            'referensi_transaksi' => $orderNum . '-QR1',
             'nominal' => 20000,
             'status' => 'menunggu_pembayaran',
         ]);
@@ -160,8 +168,8 @@ class AdminWebDashboardTest extends TestCase
 
         // Setelah dibayar, transisi status pesanan & riwayat berhasil
         $pesanan->update(['status_pembayaran' => 'dibayar']);
-        $this->get(route('admin.pesanan.index'))->assertOk()->assertSee('ATK-WEB-001');
-        $this->get(route('admin.pesanan.show', $pesanan->id))->assertOk()->assertSee('ATK-WEB-001');
+        $this->get(route('admin.pesanan.index'))->assertOk()->assertSee($orderNum);
+        $this->get(route('admin.pesanan.show', $pesanan->id))->assertOk()->assertSee($orderNum);
         $this->patch(route('admin.pesanan.status', $pesanan->id), [
             'status' => 'diproses',
             'catatan' => 'Sedang dikemas',
@@ -171,8 +179,9 @@ class AdminWebDashboardTest extends TestCase
 
         // COD confirmation
         $cod = MetodePembayaran::firstOrCreate(['kode' => 'cod'], ['nama' => 'COD']);
+        $codNum = 'ATK-WEB-COD-' . uniqid();
         $pesananCod = Pesanan::create([
-            'nomor_pesanan' => 'ATK-WEB-COD',
+            'nomor_pesanan' => $codNum,
             'pelanggan_id' => $pel->id,
             'nama_penerima' => 'Budi',
             'alamat' => 'Jl. Merdeka',
@@ -189,7 +198,7 @@ class AdminWebDashboardTest extends TestCase
         $payCod = Pembayaran::create([
             'pesanan_id' => $pesananCod->id,
             'metode_pembayaran_id' => $cod->id,
-            'referensi_transaksi' => 'ATK-WEB-COD-1',
+            'referensi_transaksi' => $codNum . '-1',
             'nominal' => 15000,
             'status' => 'menunggu_pembayaran',
         ]);
@@ -205,7 +214,7 @@ class AdminWebDashboardTest extends TestCase
         $this->get(route('admin.profil'))->assertOk();
         $this->put(route('admin.profil.update'), [
             'name' => 'Pengelola Baru',
-            'email' => 'pengelola@atk-mart.test',
+            'email' => $this->pengelolaEmail,
         ])->assertRedirect();
         $this->assertEquals('Pengelola Baru', $this->pengelola->fresh()->name);
     }

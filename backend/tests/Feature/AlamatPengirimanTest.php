@@ -104,6 +104,26 @@ class AlamatPengirimanTest extends TestCase
 
     public function test_checkout_with_alamat_id_snapshot_and_ownership_validation(): void
     {
+        \App\Models\StoreSetting::query()->delete();
+        \App\Models\StoreSetting::create([
+            'nama_toko' => 'ATK Mart Aoen',
+            'province_code' => '35',
+            'province_name' => 'JAWA TIMUR',
+            'city_code' => '3573',
+            'city_name' => 'KOTA MALANG',
+            'district_code' => '357302',
+            'district_name' => 'KLOJEN',
+            'village_code' => '3573021006',
+            'village_name' => 'KASIN',
+            'kode_pos' => '65139',
+            'alamat_jalan' => 'Jalan Sudanco Supriyadi',
+            'alamat_lengkap' => 'Jalan Sudanco Supriyadi No. 22',
+            'latitude' => -7.9893676,
+            'longitude' => 112.6205921,
+            'max_delivery_distance_km' => 15.00,
+            'rajaongkir_origin_id' => 46745,
+        ]);
+
         config(['services.rajaongkir.api_key' => 'test-key']);
         \Illuminate\Support\Facades\Http::fake([
             '*/calculate/domestic-cost' => \Illuminate\Support\Facades\Http::response([
@@ -134,6 +154,8 @@ class AlamatPengirimanTest extends TestCase
             'kota' => 'Kota Malang',
             'kecamatan' => 'Sukun',
             'kode_pos' => '65147',
+            'latitude' => -7.9934786,
+            'longitude' => 112.6210698,
             'rajaongkir_destination_id' => 46775,
         ], ['Authorization' => "Bearer $tokenA"])->assertStatus(201);
         $alamatIdA = $alamatRes->json('data.id');

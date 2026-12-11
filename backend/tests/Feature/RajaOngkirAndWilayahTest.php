@@ -44,6 +44,26 @@ class RajaOngkirAndWilayahTest extends TestCase
 
     public function test_rajaongkir_search_destination_and_calculate_cost_with_http_fake(): void
     {
+        \App\Models\StoreSetting::query()->delete();
+        \App\Models\StoreSetting::create([
+            'nama_toko' => 'ATK Mart Aoen',
+            'province_code' => '35',
+            'province_name' => 'JAWA TIMUR',
+            'city_code' => '3573',
+            'city_name' => 'KOTA MALANG',
+            'district_code' => '357302',
+            'district_name' => 'KLOJEN',
+            'village_code' => '3573021006',
+            'village_name' => 'KASIN',
+            'kode_pos' => '65139',
+            'alamat_jalan' => 'Jalan Sudanco Supriyadi',
+            'alamat_lengkap' => 'Jalan Sudanco Supriyadi No. 22',
+            'latitude' => -7.9893676,
+            'longitude' => 112.6205921,
+            'max_delivery_distance_km' => 15.00,
+            'rajaongkir_origin_id' => 46745,
+        ]);
+
         config(['services.rajaongkir.api_key' => 'test-rajaongkir-key']);
         Http::fake([
             '*/destination/domestic-destination*' => Http::response([
@@ -93,6 +113,8 @@ class RajaOngkirAndWilayahTest extends TestCase
             'kota' => 'KOTA MALANG',
             'kecamatan' => 'SUKUN',
             'kode_pos' => '65147',
+            'latitude' => -7.9934786,
+            'longitude' => 112.6210698,
             'rajaongkir_destination_id' => 31556,
         ], ['Authorization' => "Bearer $token"])->assertStatus(201);
         $alamatId = $alamat->json('data.id');

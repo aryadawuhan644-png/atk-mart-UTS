@@ -175,6 +175,7 @@ class StoreLocationSettingTest extends TestCase
             'patokan' => 'Sebelah Alun-Alun Malang',
             'latitude' => -7.9825123,
             'longitude' => 112.6309456,
+            'max_delivery_distance_km' => 10,
         ];
 
         $this->put(route('admin.pengaturan-toko.update'), $payload)
@@ -251,6 +252,7 @@ class StoreLocationSettingTest extends TestCase
             'alamat_jalan' => 'Jl. Merdeka',
             'latitude' => -7.9825,
             'longitude' => 112.6309,
+            'max_delivery_distance_km' => 10,
         ])->assertSessionHasErrors(['city_code']);
 
         // 3. Marker di Jakarta sementara wilayah dipilih Kota Malang -> ditolak
@@ -263,6 +265,7 @@ class StoreLocationSettingTest extends TestCase
             'alamat_jalan' => 'Jl. Merdeka',
             'latitude' => -6.2088,
             'longitude' => 106.8456,
+            'max_delivery_distance_km' => 10,
         ])->assertSessionHasErrors(['latitude']);
     }
 

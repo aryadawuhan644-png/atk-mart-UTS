@@ -191,8 +191,18 @@ class TransactionalOutboxTest extends TestCase
 
             $conn1->commit();
         } finally {
+            if ($conn1->transactionLevel() > 0) {
+                $conn1->rollBack();
+            }
+            $hadTx = DB::transactionLevel() > 0;
+            if ($hadTx) {
+                DB::rollBack();
+            }
             $conn1->table('domain_event_outbox')->where('id', $id)->delete();
             DB::purge('outbox_lock_test');
+            if ($hadTx) {
+                DB::beginTransaction();
+            }
         }
     }
 

@@ -20,6 +20,54 @@ class BusinessRulesTest extends TestCase
     protected string $tokenPembeli2 = 'token-pembeli-2-atk-mart-2026';
     protected string $tokenPengelola = 'token-pengelola-atk-mart-2026';
 
+    private function prepareCheckoutShippingContext(): \App\Models\AlamatPengiriman
+    {
+        \App\Models\StoreSetting::query()->delete();
+        \App\Models\StoreSetting::create([
+            'nama_toko' => 'ATK Mart Aoen',
+            'province_code' => '35',
+            'province_name' => 'JAWA TIMUR',
+            'city_code' => '3573',
+            'city_name' => 'KOTA MALANG',
+            'district_code' => '357302',
+            'district_name' => 'KLOJEN',
+            'village_code' => '3573021006',
+            'village_name' => 'KASIN',
+            'kode_pos' => '65139',
+            'alamat_jalan' => 'Jalan Sudanco Supriyadi',
+            'alamat_lengkap' => 'Jalan Sudanco Supriyadi No. 22',
+            'latitude' => -7.9893676,
+            'longitude' => 112.6205921,
+            'max_delivery_distance_km' => 15.00,
+            'rajaongkir_origin_id' => 46745,
+        ]);
+
+        config(['services.rajaongkir.api_key' => 'test-key']);
+        \Illuminate\Support\Facades\Http::fake([
+            '*/calculate/domestic-cost' => \Illuminate\Support\Facades\Http::response([
+                'data' => [
+                    ['code' => 'jne', 'service' => 'CTC', 'cost' => 9000, 'etd' => '1 day'],
+                ],
+            ], 200),
+        ]);
+
+        return \App\Models\AlamatPengiriman::create([
+            'pelanggan_id' => 1,
+            'label' => 'Rumah Uji',
+            'nama_penerima' => 'Pelanggan Uji',
+            'no_hp' => '081234567890',
+            'alamat_lengkap' => 'Jl. Sukun No. 1',
+            'provinsi' => 'JAWA TIMUR',
+            'kota' => 'KOTA MALANG',
+            'kecamatan' => 'SUKUN',
+            'kode_pos' => '65147',
+            'latitude' => -7.9934786,
+            'longitude' => 112.6210698,
+            'rajaongkir_destination_id' => 46775,
+            'is_default' => true,
+        ]);
+    }
+
     /**
      * Helper membuat produk uji dengan harga grosir bertingkat
      */
@@ -152,11 +200,13 @@ class BusinessRulesTest extends TestCase
      */
     public function test_preorder_stok_nol_menghasilkan_status_menunggu_stok(): void
     {
+        $alamat = $this->prepareCheckoutShippingContext();
         $produkPO = Produk::create([
             'nama' => 'Buku Preorder Langka ' . uniqid(),
             'harga' => 75000,
             'kategori' => 'Buku',
             'stok' => 0,
+            'berat' => 100,
             'tersedia' => true,
             'pre_order' => true,
         ]);
@@ -175,8 +225,9 @@ class BusinessRulesTest extends TestCase
                 'nama_penerima' => 'Pembeli Preorder',
                 'alamat' => 'Jl. Dinoyo No. 5',
                 'kota' => 'Kota Malang',
-                'wilayah_id' => 1,
-                'kurir_id' => 1,
+                'alamat_id' => $alamat->id,
+                'rajaongkir_courier' => 'jne',
+                'rajaongkir_service' => 'CTC',
                 'metode_pembayaran' => 'transfer_manual',
             ]);
 
@@ -199,11 +250,13 @@ class BusinessRulesTest extends TestCase
      */
     public function test_preorder_stok_parsial_dan_pembatalan(): void
     {
+        $alamat = $this->prepareCheckoutShippingContext();
         $produkParsial = Produk::create([
             'nama' => 'Buku PO Stok Parsial ' . uniqid(),
             'harga' => 50000,
             'kategori' => 'Buku',
             'stok' => 2, // hanya ada 2
+            'berat' => 100,
             'tersedia' => true,
             'pre_order' => true,
         ]);
@@ -221,8 +274,9 @@ class BusinessRulesTest extends TestCase
                 'nama_penerima' => 'Pembeli Parsial',
                 'alamat' => 'Jl. Galunggung No. 12',
                 'kota' => 'Kota Malang',
-                'wilayah_id' => 1,
-                'kurir_id' => 1,
+                'alamat_id' => $alamat->id,
+                'rajaongkir_courier' => 'jne',
+                'rajaongkir_service' => 'CTC',
                 'metode_pembayaran' => 'tunai_di_tempat',
             ]);
 
@@ -254,11 +308,13 @@ class BusinessRulesTest extends TestCase
      */
     public function test_checkout_stok_hanya_dikurangi_sekali_dan_keranjang_bersih(): void
     {
+        $alamat = $this->prepareCheckoutShippingContext();
         $produk = Produk::create([
             'nama' => 'Spidol Uji ' . uniqid(),
             'harga' => 12000,
             'kategori' => 'Alat Tulis',
             'stok' => 10,
+            'berat' => 100,
             'tersedia' => true,
             'pre_order' => false,
         ]);
@@ -274,8 +330,9 @@ class BusinessRulesTest extends TestCase
             'nama_penerima' => 'Pelanggan Uji',
             'alamat' => 'Jl. Suhat No. 10',
             'kota' => 'Kota Malang',
-            'wilayah_id' => 1,
-            'kurir_id' => 1,
+            'alamat_id' => $alamat->id,
+            'rajaongkir_courier' => 'jne',
+            'rajaongkir_service' => 'CTC',
             'metode_pembayaran' => 'tunai_di_tempat',
         ];
 
@@ -304,11 +361,13 @@ class BusinessRulesTest extends TestCase
      */
     public function test_idempotency_race_condition_duplicate_key(): void
     {
+        $alamat = $this->prepareCheckoutShippingContext();
         $produk = Produk::create([
             'nama' => 'Buku Tulis ' . uniqid(),
             'harga' => 8000,
             'kategori' => 'Buku',
             'stok' => 20,
+            'berat' => 100,
             'tersedia' => true,
             'pre_order' => false,
         ]);
@@ -324,8 +383,9 @@ class BusinessRulesTest extends TestCase
             'nama_penerima' => 'Pelanggan Race',
             'alamat' => 'Jl. Veteran No. 2',
             'kota' => 'Kota Malang',
-            'wilayah_id' => 1,
-            'kurir_id' => 1,
+            'alamat_id' => $alamat->id,
+            'rajaongkir_courier' => 'jne',
+            'rajaongkir_service' => 'CTC',
             'metode_pembayaran' => 'transfer_manual',
         ];
 

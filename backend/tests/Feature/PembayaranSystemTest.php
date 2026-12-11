@@ -10,7 +10,7 @@ use App\Models\Pesanan;
 use App\Models\User;
 use App\Models\WilayahAntar;
 use App\Services\Payment\QrisGatewayInterface;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
@@ -18,7 +18,7 @@ use Tests\TestCase;
 
 class PembayaranSystemTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     private Pelanggan $pembeli;
     private Pelanggan $pembeliLain;
