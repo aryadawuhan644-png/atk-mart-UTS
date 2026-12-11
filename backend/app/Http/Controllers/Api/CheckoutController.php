@@ -339,12 +339,12 @@ class CheckoutController extends Controller
 
                 $total = $subtotal + $ongkosKirim;
 
-                // Buat nomor pesanan format: ATK-YYYYMMDD-XXXXX
-                $nextId = (int) (Pesanan::max('id') ?? 0) + 1;
-                $nomorPesanan = 'ATK-' . date('Ymd') . '-' . str_pad((string) $nextId, 5, '0', STR_PAD_LEFT);
+                // Buat nomor pesanan sementara yang unik, lalu finalisasi dengan auto-increment ID
+                // agar tidak terjadi duplicate entry pada pesanan_nomor_pesanan_unique saat concurrency tinggi.
+                $tempNomor = 'TMP-' . bin2hex(random_bytes(8));
 
                 $pesanan = Pesanan::create([
-                    'nomor_pesanan' => $nomorPesanan,
+                    'nomor_pesanan' => $tempNomor,
                     'pelanggan_id' => $pelangganId,
                     'nama_penerima' => $validated['nama_penerima'],
                     'alamat' => $validated['alamat'],
@@ -368,6 +368,9 @@ class CheckoutController extends Controller
                     'status' => $initialStatus,
                     'status_pembayaran' => Pembayaran::STATUS_MENUNGGU_PEMBAYARAN,
                 ]);
+
+                $nomorPesanan = 'ATK-' . date('Ymd') . '-' . str_pad((string) $pesanan->id, 5, '0', STR_PAD_LEFT);
+                $pesanan->forceFill(['nomor_pesanan' => $nomorPesanan])->save();
 
                 $pembayaran = Pembayaran::create([
                     'pesanan_id' => $pesanan->id,
