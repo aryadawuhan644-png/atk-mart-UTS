@@ -9,6 +9,7 @@ import '../../../core/motion.dart';
 import '../../../main.dart' show SessionPengguna, formatAppErrorMessage, produkUpdateNotifier;
 import '../../auth/login_page.dart';
 import '../../../providers/cart_provider.dart';
+import '../../../providers/wishlist_provider.dart';
 import '../../../providers/catalog_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../widgets/notification_bell_button.dart';
@@ -694,20 +695,51 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                               );
                                             }
                                             final produk = produkList[index];
+                                            final isWishlisted = ref
+                                                .watch(wishlistProvider)
+                                                .containsProduct(produk.id);
                                             return StaggeredListItem(
                                               index: index,
-                                              child: ProductCard(
-                                                product: produk,
-                                                isAdded: _animatingAddedProductIds
-                                                    .contains(produk.id),
-                                                onAdd: () => _beliProduk(produk),
-                                                onTap: () async {
-                                                  await AppNav.push(
-                                                    context,
-                                                    ProdukDetailPage(produk: produk),
-                                                  );
-                                                  if (mounted) reload();
-                                                },
+                                              child: Stack(
+                                                children: [
+                                                  ProductCard(
+                                                    product: produk,
+                                                    isAdded: _animatingAddedProductIds
+                                                        .contains(produk.id),
+                                                    onAdd: () => _beliProduk(produk),
+                                                    onTap: () async {
+                                                      await AppNav.push(
+                                                        context,
+                                                        ProdukDetailPage(produk: produk),
+                                                      );
+                                                      if (mounted) reload();
+                                                    },
+                                                  ),
+                                                  Positioned(
+                                                    top: 4,
+                                                    right: 4,
+                                                    child: Material(
+                                                      color: Colors.white.withValues(alpha: 0.85),
+                                                      shape: const CircleBorder(),
+                                                      child: IconButton(
+                                                        iconSize: 20,
+                                                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                                                        padding: EdgeInsets.zero,
+                                                        icon: Icon(
+                                                          isWishlisted ? Icons.favorite : Icons.favorite_border,
+                                                          color: isWishlisted ? Colors.red : Colors.grey.shade600,
+                                                        ),
+                                                        onPressed: () async {
+                                                          if (!SessionPengguna.isLoggedIn) {
+                                                            await AppNav.push(context, const LoginPage());
+                                                            return;
+                                                          }
+                                                          await ref.read(wishlistProvider.notifier).toggle(produk);
+                                                        },
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             );
                                           },

@@ -1116,4 +1116,38 @@ class LayananApi {
       (data) => data as Map<String, dynamic>,
     );
   }
+
+  static Future<List<Map<String, dynamic>>> ambilWishlist() async {
+    final api = LayananApi();
+    return api._request<List<Map<String, dynamic>>>(
+      () => api._client.get(
+        api._uri('/wishlist'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+    );
+  }
+
+  static Future<void> tambahWishlist(int produkId) async {
+    final api = LayananApi();
+    await api._request<dynamic>(
+      () => api._client.post(
+        api._uri('/wishlist'),
+        headers: ApiConfig.defaultHeaders(),
+        body: jsonEncode({'produk_id': produkId}),
+      ),
+      (data) => data,
+    );
+  }
+
+  static Future<void> hapusWishlist(int produkId) async {
+    final api = LayananApi();
+    await api._request<dynamic>(
+      () => api._client.delete(
+        api._uri('/wishlist/$produkId'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => data,
+    );
+  }
 }

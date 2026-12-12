@@ -10,6 +10,7 @@ import '../../../main.dart'
     show formatAppErrorMessage, ProdukImageWidget, produkUpdateNotifier;
 import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
+import '../../../providers/wishlist_provider.dart';
 import '../../auth/login_page.dart';
 import '../../../providers/catalog_provider.dart';
 import '../cart/cart_page.dart';
@@ -389,11 +390,24 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
   @override
   Widget build(BuildContext context) {
     final detailAsync = ref.watch(productDetailProvider(widget.produk.id));
+    final wishlistState = ref.watch(wishlistProvider);
+    final isWishlisted = wishlistState.containsProduct(widget.produk.id);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.produk.nama),
         actions: [
+          IconButton(
+            icon: Icon(
+              isWishlisted ? Icons.favorite : Icons.favorite_border,
+              color: isWishlisted ? Colors.red : null,
+            ),
+            tooltip: isWishlisted ? 'Hapus dari Favorit' : 'Tambah ke Favorit',
+            onPressed: () async {
+              if (!await _ensureLoggedIn()) return;
+              await ref.read(wishlistProvider.notifier).toggle(widget.produk);
+            },
+          ),
           IconButton(
             icon: const AnimatedCartBadgeIcon(),
             tooltip: 'Keranjang Belanja',
