@@ -54,6 +54,85 @@ class VoucherController extends Controller
         ]);
     }
 
+    public function history(Request $request): JsonResponse
+    {
+        $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', $request->attributes->get('pelanggan_id', 0));
+        $now = now();
+
+        $usages = VoucherUsage::with(['voucher', 'pesanan'])
+            ->where('pelanggan_id', $pelangganId)
+            ->latest('id')
+            ->get();
+
+        $mapUsage = fn (VoucherUsage $u) => [
+            'id' => (int) $u->id,
+            'voucher_id' => (int) $u->voucher_id,
+            'kode_voucher' => (string) $u->kode_voucher,
+            'nama_voucher' => $u->voucher?->nama ?? $u->kode_voucher,
+            'nilai_diskon' => (int) $u->nilai_diskon,
+            'status' => (string) $u->status,
+            'tanggal_digunakan' => $u->created_at?->toIso8601String(),
+            'tanggal_berakhir' => $u->voucher?->tanggal_berakhir?->toIso8601String(),
+            'pesanan' => $u->pesanan ? [
+                'id' => (int) $u->pesanan->id,
+                'nomor_pesanan' => (string) $u->pesanan->nomor_pesanan,
+                'status' => (string) $u->pesanan->status,
+                'total' => (int) $u->pesanan->total,
+            ] : null,
+        ];
+
+        $digunakan = $usages->where('status', VoucherUsage::STATUS_DIGUNAKAN)->map($mapUsage)->values();
+        $dibatalkan = $usages->where('status', VoucherUsage::STATUS_DIBATALKAN)->map($mapUsage)->values();
+
+        $tersedia = Voucher::availableForBuyer()
+            ->orderByDesc('id')
+            ->get()
+            ->filter(function (Voucher $v) use ($usages) {
+                $usedCount = $usages->where('voucher_id', $v->id)
+                    ->where('status', VoucherUsage::STATUS_DIGUNAKAN)
+                    ->count();
+                return $usedCount < (int) $v->batas_per_pembeli;
+            })
+            ->map(fn (Voucher $v) => [
+                'id' => (int) $v->id,
+                'kode' => (string) $v->kode,
+                'nama' => (string) $v->nama,
+                'jenis_diskon' => (string) $v->jenis_diskon,
+                'nilai_diskon' => (int) $v->nilai_diskon,
+                'maksimal_potongan' => $v->maksimal_potongan !== null ? (int) $v->maksimal_potongan : null,
+                'minimum_pembelian' => (int) $v->minimum_pembelian,
+                'tanggal_berakhir' => $v->tanggal_berakhir?->toIso8601String(),
+            ])
+            ->values();
+
+        $kedaluwarsa = Voucher::whereNotNull('tanggal_berakhir')
+            ->where('tanggal_berakhir', '<', $now)
+            ->orderByDesc('tanggal_berakhir')
+            ->get()
+            ->map(fn (Voucher $v) => [
+                'id' => (int) $v->id,
+                'kode' => (string) $v->kode,
+                'nama' => (string) $v->nama,
+                'jenis_diskon' => (string) $v->jenis_diskon,
+                'nilai_diskon' => (int) $v->nilai_diskon,
+                'minimum_pembelian' => (int) $v->minimum_pembelian,
+                'tanggal_berakhir' => $v->tanggal_berakhir?->toIso8601String(),
+            ])
+            ->values();
+
+        return response()->json([
+            'status' => 'sukses',
+            'code' => '200',
+            'message' => 'Riwayat voucher berhasil diambil',
+            'data' => [
+                'tersedia' => $tersedia,
+                'digunakan' => $digunakan,
+                'kedaluwarsa' => $kedaluwarsa,
+                'dibatalkan' => $dibatalkan,
+            ],
+        ]);
+    }
+
     public function validateCode(Request $request, VoucherService $voucherService): JsonResponse
     {
         $validated = $request->validate([

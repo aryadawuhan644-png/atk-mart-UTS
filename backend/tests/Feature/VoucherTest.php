@@ -286,4 +286,51 @@ class VoucherTest extends TestCase
             ->assertJsonPath('data.diskon_voucher', 0)
             ->assertJsonPath('data.total', 39000);
     }
+
+    public function test_voucher_history_categories_and_account_isolation(): void
+    {
+        [$alamat] = $this->setupCheckoutEnv(1, 50000, 1);
+
+        $vAktif = Voucher::create([
+            'kode' => 'AKTIF10K',
+            'nama' => 'Voucher Aktif',
+            'jenis_diskon' => 'nominal',
+            'nilai_diskon' => 10000,
+            'batas_per_pembeli' => 1,
+            'aktif' => true,
+        ]);
+
+        Voucher::create([
+            'kode' => 'EXPIRED5K',
+            'nama' => 'Voucher Kedaluwarsa',
+            'jenis_diskon' => 'nominal',
+            'nilai_diskon' => 5000,
+            'batas_per_pembeli' => 1,
+            'tanggal_berakhir' => now()->subDay(),
+            'aktif' => true,
+        ]);
+
+        // Buyer 1 uses AKTIF10K
+        $this->withHeader('Authorization', 'Bearer ' . $this->tokenPembeli1)
+            ->withHeader('X-Kunci-Idempoten', 'hist-1-' . uniqid())
+            ->postJson('/api/checkout', $this->checkoutPayload($alamat, 'AKTIF10K'))
+            ->assertStatus(201);
+
+        // Even if admin deactivates AKTIF10K, Buyer 1's history still shows it
+        $vAktif->update(['aktif' => false]);
+
+        $res1 = $this->withHeader('Authorization', 'Bearer ' . $this->tokenPembeli1)
+            ->getJson('/api/vouchers/history')
+            ->assertStatus(200);
+
+        $this->assertContains('AKTIF10K', collect($res1->json('data.digunakan'))->pluck('kode_voucher')->all());
+        $this->assertContains('EXPIRED5K', collect($res1->json('data.kedaluwarsa'))->pluck('kode')->all());
+
+        // Buyer 2 does NOT see Buyer 1's usage
+        $res2 = $this->withHeader('Authorization', 'Bearer ' . $this->tokenPembeli2)
+            ->getJson('/api/vouchers/history')
+            ->assertStatus(200);
+
+        $this->assertNotContains('AKTIF10K', collect($res2->json('data.digunakan'))->pluck('kode_voucher')->all());
+    }
 }

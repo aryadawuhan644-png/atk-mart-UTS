@@ -1197,4 +1197,15 @@ class LayananApi {
     }
     return (decoded['data'] as Map<String, dynamic>?) ?? {};
   }
+
+  static Future<Map<String, dynamic>> ambilRiwayatVoucher() async {
+    final api = LayananApi();
+    return api._request<Map<String, dynamic>>(
+      () => api._client.get(
+        api._uri('/vouchers/history'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
 }

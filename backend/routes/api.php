@@ -83,6 +83,7 @@ Route::middleware(['auth.statis'])->group(function () {
         Route::delete('/keranjang/{id}', [KeranjangController::class, 'destroy']);
         Route::post('/checkout', [CheckoutController::class, 'store']);
         Route::get('/vouchers', [\App\Http\Controllers\Api\VoucherController::class, 'index']);
+        Route::get('/vouchers/history', [\App\Http\Controllers\Api\VoucherController::class, 'history']);
         Route::post('/vouchers/validate', [\App\Http\Controllers\Api\VoucherController::class, 'validateCode']);
         Route::get('/wishlist', [\App\Http\Controllers\Api\WishlistController::class, 'index']);
         Route::post('/wishlist', [\App\Http\Controllers\Api\WishlistController::class, 'store']);
