@@ -111,6 +111,7 @@ class AdminOrderController extends Controller
                         Produk::where('id', $detail->produk_id)->lockForUpdate()->increment('stok', (int) $detail->jumlah);
                     }
                 }
+                app(\App\Services\VoucherService::class)->releaseUsageForOrder($pesanan);
             }
 
             $pesanan->update(['status' => $statusBaru]);

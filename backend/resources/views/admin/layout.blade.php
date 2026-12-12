@@ -28,6 +28,7 @@
                     ['route' => 'admin.pengiriman.index', 'label' => 'Pengiriman', 'match' => 'admin.pengiriman.*'],
                     ['route' => 'admin.laporan', 'label' => 'Laporan', 'match' => 'admin.laporan*'],
                     ['route' => 'admin.pengaturan-toko.index', 'label' => 'Pengaturan Toko', 'match' => 'admin.pengaturan-toko.*'],
+                    ['route' => 'admin.vouchers.index', 'label' => 'Voucher & Promo', 'match' => 'admin.vouchers.*'],
                     ['route' => 'admin.profil', 'label' => 'Pengaturan Profil', 'match' => 'admin.profil*'],
                 ];
             @endphp

@@ -25,7 +25,10 @@ class Pesanan extends Model
         'wilayah_id',
         'kurir_id',
         'metode_pembayaran_id',
+        'voucher_id',
+        'kode_voucher',
         'subtotal',
+        'diskon_voucher',
         'ongkos_kirim',
         'rajaongkir_origin_id',
         'rajaongkir_destination_id',
@@ -42,6 +45,7 @@ class Pesanan extends Model
 
     protected $casts = [
         'subtotal' => 'integer',
+        'diskon_voucher' => 'integer',
         'ongkos_kirim' => 'integer',
         'total' => 'integer',
     ];
@@ -69,6 +73,16 @@ class Pesanan extends Model
     public function metodePembayaran(): BelongsTo
     {
         return $this->belongsTo(MetodePembayaran::class, 'metode_pembayaran_id', 'id');
+    }
+
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class, 'voucher_id', 'id');
+    }
+
+    public function voucherUsage(): HasOne
+    {
+        return $this->hasOne(VoucherUsage::class, 'pesanan_id', 'id');
     }
 
     public function detail(): HasMany

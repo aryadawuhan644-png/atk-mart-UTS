@@ -14,6 +14,7 @@ class CheckoutRequest {
   final String? rajaongkirCourier;
   final String? rajaongkirService;
   final List<int>? itemIds;
+  final String? kodeVoucher;
 
   CheckoutRequest({
     required this.namaPenerima,
@@ -28,6 +29,7 @@ class CheckoutRequest {
     this.rajaongkirCourier,
     this.rajaongkirService,
     this.itemIds,
+    this.kodeVoucher,
   });
 
   Map<String, dynamic> toJson() {
@@ -54,6 +56,9 @@ class CheckoutRequest {
     }
     if (itemIds != null && itemIds!.isNotEmpty) {
       map['item_ids'] = itemIds;
+    }
+    if (kodeVoucher != null && kodeVoucher!.trim().isNotEmpty) {
+      map['kode_voucher'] = kodeVoucher!.trim().toUpperCase();
     }
     return map;
   }

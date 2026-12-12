@@ -17,6 +17,7 @@ import 'models/kurir.dart';
 import 'models/order.dart';
 import 'models/alamat_pengiriman.dart';
 import 'models/product.dart';
+import 'models/voucher.dart';
 
 // ---------------------------------------------------------------------------
 // Custom exception hierarchy
@@ -1083,5 +1084,36 @@ class LayananApi {
       }
       rethrow;
     }
+  }
+
+  static Future<List<Voucher>> ambilDaftarVoucher() async {
+    final api = LayananApi();
+    return api._request<List<Voucher>>(
+      () => api._client.get(
+        api._uri('/vouchers'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => (data as List<dynamic>)
+          .map((item) => Voucher.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  static Future<Map<String, dynamic>> validasiVoucher({
+    required String kodeVoucher,
+    required int subtotal,
+  }) async {
+    final api = LayananApi();
+    return api._request<Map<String, dynamic>>(
+      () => api._client.post(
+        api._uri('/vouchers/validate'),
+        headers: ApiConfig.defaultHeaders(),
+        body: jsonEncode({
+          'kode_voucher': kodeVoucher.trim().toUpperCase(),
+          'subtotal': subtotal,
+        }),
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
   }
 }

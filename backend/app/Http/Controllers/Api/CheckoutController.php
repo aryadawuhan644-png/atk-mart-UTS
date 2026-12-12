@@ -57,6 +57,7 @@ class CheckoutController extends Controller
             'rajaongkir_service' => 'required|string|max:100',
             'item_ids' => 'nullable|array',
             'item_ids.*' => 'integer|exists:keranjang,id',
+            'kode_voucher' => 'nullable|string|max:50',
         ]);
 
         $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', $request->attributes->get('pelanggan_id', 0));
@@ -104,6 +105,10 @@ class CheckoutController extends Controller
         ];
         if (isset($validated['item_ids'])) {
             $payloadToHash['item_ids'] = array_values($validated['item_ids']);
+        }
+        $kodeVoucher = isset($validated['kode_voucher']) ? strtoupper(trim((string) $validated['kode_voucher'])) : '';
+        if ($kodeVoucher !== '') {
+            $payloadToHash['kode_voucher'] = $kodeVoucher;
         }
         $hashPermintaan = hash('sha256', json_encode($payloadToHash));
 
@@ -228,9 +233,11 @@ class CheckoutController extends Controller
             ], 422);
         }
 
+        $voucherService = app(\App\Services\VoucherService::class);
+
         // 6. Transaksi Checkout Atomik
         try {
-            $result = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $storeSetting, $originId, $destinationId, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan) {
+            $result = DB::transaction(function () use ($pelangganId, $validated, $alamatDipilih, $storeSetting, $originId, $destinationId, $metode, $ongkosKirim, $courierCode, $serviceCode, $estimasiPengiriman, $beratTotal, $kunci, $hashPermintaan, $kodeVoucher, $voucherService) {
                 // Re-cek kunci idempoten di dalam transaksi agar request paralel tidak gagal "Keranjang kosong"
                 // ketika worker lain baru saja commit dan mengosongkan keranjang.
                 $existingIdempotency = KunciIdempoten::where('pelanggan_id', $pelangganId)
@@ -337,7 +344,15 @@ class CheckoutController extends Controller
                         : 'Pesanan berhasil dibuat melalui checkout, menunggu pembayaran';
                 }
 
-                $total = $subtotal + $ongkosKirim;
+                $voucher = null;
+                $diskonVoucher = 0;
+                if ($kodeVoucher !== '') {
+                    $voucherResult = $voucherService->validateVoucher($kodeVoucher, $pelangganId, (int) $subtotal, true);
+                    $voucher = $voucherResult['voucher'];
+                    $diskonVoucher = (int) $voucherResult['diskon'];
+                }
+
+                $total = max(0, $subtotal - $diskonVoucher) + $ongkosKirim;
 
                 // Buat nomor pesanan sementara yang unik, lalu finalisasi dengan auto-increment ID
                 // agar tidak terjadi duplicate entry pada pesanan_nomor_pesanan_unique saat concurrency tinggi.
@@ -354,7 +369,10 @@ class CheckoutController extends Controller
                     'wilayah_id' => null,
                     'kurir_id' => null,
                     'metode_pembayaran_id' => $metode->id,
+                    'voucher_id' => $voucher?->id,
+                    'kode_voucher' => $voucher?->kode,
                     'subtotal' => $subtotal,
+                    'diskon_voucher' => $diskonVoucher,
                     'ongkos_kirim' => $ongkosKirim,
                     'rajaongkir_origin_id' => $originId,
                     'rajaongkir_destination_id' => $destinationId,
@@ -397,6 +415,10 @@ class CheckoutController extends Controller
                 foreach ($detailsData as $detail) {
                     $detail['pesanan_id'] = $pesanan->id;
                     PesananDetail::create($detail);
+                }
+
+                if ($voucher !== null) {
+                    $voucherService->recordUsage($voucher, $pelangganId, $pesanan, $diskonVoucher);
                 }
 
                 RiwayatStatusPesanan::create([
@@ -446,6 +468,8 @@ class CheckoutController extends Controller
                     'nomor_pesanan' => (string) $pesanan->nomor_pesanan,
                     'status' => (string) $pesanan->status,
                     'subtotal' => (int) $pesanan->subtotal,
+                    'diskon_voucher' => (int) ($pesanan->diskon_voucher ?? 0),
+                    'kode_voucher' => $pesanan->kode_voucher,
                     'ongkos_kirim' => (int) $pesanan->ongkos_kirim,
                     'total' => (int) $pesanan->total,
                 ],
@@ -494,6 +518,8 @@ class CheckoutController extends Controller
                                 'nomor_pesanan' => (string) $pesananLama->nomor_pesanan,
                                 'status' => (string) $pesananLama->status,
                                 'subtotal' => (int) $pesananLama->subtotal,
+                                'diskon_voucher' => (int) ($pesananLama->diskon_voucher ?? 0),
+                                'kode_voucher' => $pesananLama->kode_voucher,
                                 'ongkos_kirim' => (int) $pesananLama->ongkos_kirim,
                                 'total' => (int) $pesananLama->total,
                             ],
@@ -539,6 +565,8 @@ class CheckoutController extends Controller
                 'nomor_pesanan' => (string) $pesananLama->nomor_pesanan,
                 'status' => (string) $pesananLama->status,
                 'subtotal' => (int) $pesananLama->subtotal,
+                'diskon_voucher' => (int) ($pesananLama->diskon_voucher ?? 0),
+                'kode_voucher' => $pesananLama->kode_voucher,
                 'ongkos_kirim' => (int) $pesananLama->ongkos_kirim,
                 'total' => (int) $pesananLama->total,
             ],

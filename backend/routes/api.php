@@ -81,6 +81,8 @@ Route::middleware(['auth.statis'])->group(function () {
         Route::put('/keranjang/{id}', [KeranjangController::class, 'update']);
         Route::delete('/keranjang/{id}', [KeranjangController::class, 'destroy']);
         Route::post('/checkout', [CheckoutController::class, 'store']);
+        Route::get('/vouchers', [\App\Http\Controllers\Api\VoucherController::class, 'index']);
+        Route::post('/vouchers/validate', [\App\Http\Controllers\Api\VoucherController::class, 'validateCode']);
     });
 
     // Pesanan: Riwayat, Rincian, dan Pembaruan Status (Pembeli & Pengelola)

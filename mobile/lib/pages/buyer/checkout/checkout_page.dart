@@ -13,6 +13,7 @@ import '../../../providers/alamat_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/checkout_provider.dart';
 import '../orders/rincian_pesanan_page.dart';
+import '../voucher/voucher_list_page.dart';
 import '../../pembayaran_page.dart';
 
 String _formatRupiah(num value) {
@@ -43,6 +44,11 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
   final _formKey = GlobalKey<FormState>();
 
   final TextEditingController _namaController = TextEditingController();
+  final TextEditingController _voucherController = TextEditingController();
+  String? _appliedVoucherCode;
+  int _voucherDiskon = 0;
+  bool _isValidatingVoucher = false;
+  String? _voucherError;
   final TextEditingController _alamatController = TextEditingController();
   final TextEditingController _kotaController = TextEditingController(
     text: 'Kota Malang',
@@ -457,6 +463,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
         rajaongkirCourier: (_selectedRajaOngkirService?['code'] ?? _selectedRajaOngkirService?['courier'])?.toString(),
         rajaongkirService: _selectedRajaOngkirService?['service']?.toString(),
         itemIds: widget.selectedItemIds,
+        kodeVoucher: _appliedVoucherCode,
       );
 
       final order = await ref.read(checkoutProvider.notifier).submitCheckout(
@@ -1232,6 +1239,138 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                               ),
                                             ),                                          ],
                                         ),
+                                        const SizedBox(height: 12),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: TextField(
+                                                controller: _voucherController,
+                                                textCapitalization:
+                                                    TextCapitalization.characters,
+                                                decoration: const InputDecoration(
+                                                  hintText: 'Kode voucher (opsional)',
+                                                  isDense: true,
+                                                  border: OutlineInputBorder(),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            ElevatedButton(
+                                              onPressed: _isValidatingVoucher
+                                                  ? null
+                                                  : () async {
+                                                      final kode =
+                                                          _voucherController.text
+                                                              .trim();
+                                                      if (kode.isEmpty) {
+                                                        setState(() {
+                                                          _appliedVoucherCode =
+                                                              null;
+                                                          _voucherDiskon = 0;
+                                                          _voucherError = null;
+                                                        });
+                                                        return;
+                                                      }
+                                                      setState(() {
+                                                        _isValidatingVoucher =
+                                                            true;
+                                                        _voucherError = null;
+                                                      });
+                                                      try {
+                                                        final res =
+                                                            await LayananApi
+                                                                .validasiVoucher(
+                                                          kodeVoucher: kode,
+                                                          subtotal: checkoutState
+                                                                  .summary
+                                                                  ?.subtotal ??
+                                                              0,
+                                                        );
+                                                        if (!mounted) return;
+                                                        setState(() {
+                                                          _appliedVoucherCode =
+                                                              res['kode']
+                                                                  ?.toString();
+                                                          _voucherDiskon =
+                                                              (res['diskon']
+                                                                      as num?)
+                                                                  ?.toInt() ??
+                                                                  0;
+                                                          _isValidatingVoucher =
+                                                              false;
+                                                        });
+                                                      } catch (e) {
+                                                        if (!mounted) return;
+                                                        setState(() {
+                                                          _appliedVoucherCode =
+                                                              null;
+                                                          _voucherDiskon = 0;
+                                                          _voucherError = e
+                                                              .toString()
+                                                              .replaceFirst(
+                                                                  'Exception: ',
+                                                                  '');
+                                                          _isValidatingVoucher =
+                                                              false;
+                                                        });
+                                                      }
+                                                    },
+                                              child: Text(_isValidatingVoucher
+                                                  ? '...'
+                                                  : 'Terapkan'),
+                                            ),
+                                            IconButton(
+                                              tooltip: 'Lihat Voucher',
+                                              icon: const Icon(
+                                                  Icons.local_offer_outlined),
+                                              onPressed: () {
+                                                Navigator.of(context).push(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        const VoucherListPage(),
+                                                  ),
+                                                );
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                        if (_voucherError != null) ...[
+                                          const SizedBox(height: 6),
+                                          Align(
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              _voucherError!,
+                                              style: const TextStyle(
+                                                color: Colors.red,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (_voucherDiskon > 0) ...[
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.spaceBetween,
+                                            children: [
+                                              Text(
+                                                'Diskon Voucher ($_appliedVoucherCode)',
+                                                style: const TextStyle(
+                                                  fontSize: 13,
+                                                  color: Colors.green,
+                                                ),
+                                              ),
+                                              Text(
+                                                '-${_formatRupiah(_voucherDiskon)}',
+                                                style: const TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: Colors.green,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ],
                                         const Divider(
                                             height: 20,
                                             color: Color(0xFFF7F8FA)),
@@ -1249,7 +1388,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                             ),
                                             Text(
                                               _formatRupiah(
-                                                (checkoutState.summary?.subtotal ?? 0) +
+                                                ((checkoutState.summary?.subtotal ??
+                                                            0) -
+                                                        _voucherDiskon)
+                                                    .clamp(0, 999999999) +
                                                     (_ongkirRajaOngkir ?? 0),
                                               ),
                                               style: const TextStyle(

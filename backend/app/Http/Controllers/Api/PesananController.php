@@ -355,6 +355,7 @@ class PesananController extends Controller
                         }
                     }
                 }
+                app(\App\Services\VoucherService::class)->releaseUsageForOrder($pesanan);
             }
 
             // Jika menunggu_stok berpindah ke menunggu_pembayaran atau menunggu_konfirmasi, tandai item tidak menunggu stok lagi
@@ -479,6 +480,8 @@ class PesananController extends Controller
                 'aktor' => 'pembeli',
                 'catatan' => 'Pesanan dibatalkan oleh pembeli sebelum pembayaran.',
             ]);
+
+            app(\App\Services\VoucherService::class)->releaseUsageForOrder($pesanan);
 
             if ($statusLama !== 'dibatalkan') {
                 $cancelEvent = new \App\Events\OrderStatusChanged(

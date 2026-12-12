@@ -74,4 +74,13 @@ Route::middleware(['auth', 'pengelola.web'])
         // Profil Pengelola
         Route::get('/profil', [AdminDashboardController::class, 'profil'])->name('profil');
         Route::put('/profil', [AdminDashboardController::class, 'updateProfil'])->name('profil.update');
+
+        // Manajemen Voucher
+        Route::get('/vouchers', [\App\Http\Controllers\Web\AdminVoucherController::class, 'index'])->name('vouchers.index');
+        Route::get('/vouchers/create', [\App\Http\Controllers\Web\AdminVoucherController::class, 'create'])->name('vouchers.create');
+        Route::post('/vouchers', [\App\Http\Controllers\Web\AdminVoucherController::class, 'store'])->name('vouchers.store');
+        Route::get('/vouchers/{voucher}', [\App\Http\Controllers\Web\AdminVoucherController::class, 'show'])->name('vouchers.show');
+        Route::get('/vouchers/{voucher}/edit', [\App\Http\Controllers\Web\AdminVoucherController::class, 'edit'])->name('vouchers.edit');
+        Route::put('/vouchers/{voucher}', [\App\Http\Controllers\Web\AdminVoucherController::class, 'update'])->name('vouchers.update');
+        Route::patch('/vouchers/{voucher}/toggle', [\App\Http\Controllers\Web\AdminVoucherController::class, 'toggle'])->name('vouchers.toggle');
     });
