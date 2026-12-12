@@ -11,6 +11,7 @@ import '../../../main.dart'
 import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/wishlist_provider.dart';
+import '../ulasan/produk_ulasan_page.dart';
 import '../../auth/login_page.dart';
 import '../../../providers/catalog_provider.dart';
 import '../cart/cart_page.dart';
@@ -397,6 +398,19 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
       appBar: AppBar(
         title: Text(widget.produk.nama),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.rate_review_outlined),
+            tooltip: 'Ulasan Produk',
+            onPressed: () {
+              AppNav.push(
+                context,
+                ProdukUlasanPage(
+                  produkId: widget.produk.id,
+                  namaProduk: widget.produk.nama,
+                ),
+              );
+            },
+          ),
           IconButton(
             icon: Icon(
               isWishlisted ? Icons.favorite : Icons.favorite_border,

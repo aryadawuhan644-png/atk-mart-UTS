@@ -27,6 +27,7 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/produk', [ProdukController::class, 'index']);
 Route::get('/produk/{id}/gambar', [ProdukController::class, 'gambar']);
 Route::get('/produk/{id}', [ProdukController::class, 'show']);
+Route::get('/produk/{produkId}/ulasan', [\App\Http\Controllers\Api\UlasanController::class, 'indexByProduk']);
 Route::get('/kurir', [KurirController::class, 'index']);
 Route::get('/wilayah/malang/kecamatan', [WilayahController::class, 'kecamatanMalang']);
 Route::get('/wilayah/malang/kelurahan', [WilayahController::class, 'kelurahanMalang']);
@@ -86,6 +87,9 @@ Route::middleware(['auth.statis'])->group(function () {
         Route::get('/wishlist', [\App\Http\Controllers\Api\WishlistController::class, 'index']);
         Route::post('/wishlist', [\App\Http\Controllers\Api\WishlistController::class, 'store']);
         Route::delete('/wishlist/{produkId}', [\App\Http\Controllers\Api\WishlistController::class, 'destroy']);
+        Route::post('/ulasan', [\App\Http\Controllers\Api\UlasanController::class, 'store']);
+        Route::put('/ulasan/{ulasanId}', [\App\Http\Controllers\Api\UlasanController::class, 'update']);
+        Route::post('/ulasan/{ulasanId}', [\App\Http\Controllers\Api\UlasanController::class, 'update']);
     });
 
     // Pesanan: Riwayat, Rincian, dan Pembaruan Status (Pembeli & Pengelola)

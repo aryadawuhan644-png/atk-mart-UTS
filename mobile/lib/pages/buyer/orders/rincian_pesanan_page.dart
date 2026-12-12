@@ -7,6 +7,7 @@ import '../../../api/api_config.dart';
 import '../../../core/connectivity_state.dart';
 import '../../../api/token_storage.dart';
 import '../../pembayaran_page.dart';
+import '../ulasan/ulasan_form_page.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/models/order.dart';
 import '../../../main.dart' show formatAppErrorMessage;
@@ -952,6 +953,27 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
     if (!widget.isPengelola && order.status == 'selesai') {
       final diterima = order.diterimaAt != null ? DateTime.tryParse(order.diterimaAt!) : null;
       final within3Days = diterima != null && DateTime.now().difference(diterima).inDays < 3;
+      if (!within3Days && (order.items ?? []).isNotEmpty) {
+        final item = order.items!.first;
+        return SizedBox(
+          width: double.infinity,
+          height: 46,
+          child: ElevatedButton.icon(
+            icon: const Icon(Icons.rate_review_outlined, size: 18),
+            label: const Text('Beri Ulasan'),
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => UlasanFormPage(
+                    pesananDetailId: item.id,
+                    namaProduk: item.namaProduk,
+                  ),
+                ),
+              );
+            },
+          ),
+        );
+      }
       if (within3Days) {
         return SizedBox(
           width: double.infinity,

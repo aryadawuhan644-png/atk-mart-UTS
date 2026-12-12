@@ -1150,4 +1150,51 @@ class LayananApi {
       (data) => data,
     );
   }
+
+  static Future<Map<String, dynamic>> ambilUlasanProduk(
+    int produkId, {
+    int page = 1,
+    int? rating,
+    bool withPhoto = false,
+  }) async {
+    final api = LayananApi();
+    final params = <String, String>{'page': '$page'};
+    if (rating != null) params['rating'] = '$rating';
+    if (withPhoto) params['with_photo'] = '1';
+
+    return api._request<Map<String, dynamic>>(
+      () => api._client.get(
+        api._uri('/produk/$produkId/ulasan', params),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  static Future<Map<String, dynamic>> kirimUlasan({
+    required int pesananDetailId,
+    required int rating,
+    String? komentar,
+    List<String> photoPaths = const [],
+  }) async {
+    final api = LayananApi();
+    final uri = api._uri('/ulasan');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(ApiConfig.defaultHeaders())
+      ..fields['pesanan_detail_id'] = '$pesananDetailId'
+      ..fields['rating'] = '$rating';
+    if (komentar != null && komentar.isNotEmpty) {
+      request.fields['komentar'] = komentar;
+    }
+    for (final path in photoPaths) {
+      request.files.add(await http.MultipartFile.fromPath('fotos[]', path));
+    }
+    final streamed = await request.send().timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(decoded['message'] ?? 'Gagal mengirim ulasan');
+    }
+    return (decoded['data'] as Map<String, dynamic>?) ?? {};
+  }
 }

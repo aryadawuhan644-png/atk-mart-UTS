@@ -83,4 +83,8 @@ Route::middleware(['auth', 'pengelola.web'])
         Route::get('/vouchers/{voucher}/edit', [\App\Http\Controllers\Web\AdminVoucherController::class, 'edit'])->name('vouchers.edit');
         Route::put('/vouchers/{voucher}', [\App\Http\Controllers\Web\AdminVoucherController::class, 'update'])->name('vouchers.update');
         Route::patch('/vouchers/{voucher}/toggle', [\App\Http\Controllers\Web\AdminVoucherController::class, 'toggle'])->name('vouchers.toggle');
+
+        // Moderasi Ulasan Produk
+        Route::get('/ulasan', [\App\Http\Controllers\Web\AdminUlasanController::class, 'index'])->name('ulasan.index');
+        Route::patch('/ulasan/{ulasan}/moderate', [\App\Http\Controllers\Web\AdminUlasanController::class, 'moderate'])->name('ulasan.moderate');
     });
