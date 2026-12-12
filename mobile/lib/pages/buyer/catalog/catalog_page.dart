@@ -10,6 +10,7 @@ import '../../../main.dart' show SessionPengguna, formatAppErrorMessage, produkU
 import '../../auth/login_page.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/wishlist_provider.dart';
+import 'catalog_promosi_section.dart';
 import '../../../providers/catalog_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../widgets/notification_bell_button.dart';
@@ -659,7 +660,20 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                     final tileWidth = (width - 32 - 12 * (crossAxisCount - 1)) /
                                         crossAxisCount;
 
-                                    return SliverPadding(
+                                    return SliverMainAxisGroup(
+                                      slivers: [
+                                        SliverToBoxAdapter(
+                                          child: CatalogPromosiSection(
+                                            onProductTap: (produk) async {
+                                              await AppNav.push(
+                                                context,
+                                                ProdukDetailPage(produk: produk),
+                                              );
+                                              if (mounted) reload();
+                                            },
+                                          ),
+                                        ),
+                                        SliverPadding(
                                       // CRITICAL: bottom padding is 96 when floating cart is shown so products are never covered!
                                       padding: EdgeInsets.fromLTRB(
                                         16,
@@ -747,7 +761,8 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                               (isLoadingMore || loadMoreError != null ? 1 : 0),
                                         ),
                                       ),
-                                    );
+                                    ),
+                                  ]);
                                   },
                                 ),
                               ],

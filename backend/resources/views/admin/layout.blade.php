@@ -30,6 +30,7 @@
                     ['route' => 'admin.pengaturan-toko.index', 'label' => 'Pengaturan Toko', 'match' => 'admin.pengaturan-toko.*'],
                     ['route' => 'admin.vouchers.index', 'label' => 'Voucher & Promo', 'match' => 'admin.vouchers.*'],
                     ['route' => 'admin.ulasan.index', 'label' => 'Ulasan Produk', 'match' => 'admin.ulasan.*'],
+                    ['route' => 'admin.banners.index', 'label' => 'Banner Promosi', 'match' => 'admin.banners.*'],
                     ['route' => 'admin.profil', 'label' => 'Pengaturan Profil', 'match' => 'admin.profil*'],
                 ];
             @endphp

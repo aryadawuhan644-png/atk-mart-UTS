@@ -1208,4 +1208,15 @@ class LayananApi {
       (data) => data as Map<String, dynamic>,
     );
   }
+
+  static Future<Map<String, dynamic>> ambilPromosiKatalog() async {
+    final api = LayananApi();
+    return api._request<Map<String, dynamic>>(
+      () => api._client.get(
+        api._uri('/katalog/promosi'),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
 }

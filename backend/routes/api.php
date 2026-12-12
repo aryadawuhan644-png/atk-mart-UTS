@@ -28,6 +28,7 @@ Route::get('/produk', [ProdukController::class, 'index']);
 Route::get('/produk/{id}/gambar', [ProdukController::class, 'gambar']);
 Route::get('/produk/{id}', [ProdukController::class, 'show']);
 Route::get('/produk/{produkId}/ulasan', [\App\Http\Controllers\Api\UlasanController::class, 'indexByProduk']);
+Route::get('/katalog/promosi', [\App\Http\Controllers\Api\KatalogPromosiController::class, 'index']);
 Route::get('/kurir', [KurirController::class, 'index']);
 Route::get('/wilayah/malang/kecamatan', [WilayahController::class, 'kecamatanMalang']);
 Route::get('/wilayah/malang/kelurahan', [WilayahController::class, 'kelurahanMalang']);

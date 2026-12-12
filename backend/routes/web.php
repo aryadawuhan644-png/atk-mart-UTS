@@ -87,4 +87,13 @@ Route::middleware(['auth', 'pengelola.web'])
         // Moderasi Ulasan Produk
         Route::get('/ulasan', [\App\Http\Controllers\Web\AdminUlasanController::class, 'index'])->name('ulasan.index');
         Route::patch('/ulasan/{ulasan}/moderate', [\App\Http\Controllers\Web\AdminUlasanController::class, 'moderate'])->name('ulasan.moderate');
+
+        // Banner Promosi
+        Route::get('/banners', [\App\Http\Controllers\Web\AdminBannerController::class, 'index'])->name('banners.index');
+        Route::get('/banners/create', [\App\Http\Controllers\Web\AdminBannerController::class, 'create'])->name('banners.create');
+        Route::post('/banners', [\App\Http\Controllers\Web\AdminBannerController::class, 'store'])->name('banners.store');
+        Route::get('/banners/{banner}/edit', [\App\Http\Controllers\Web\AdminBannerController::class, 'edit'])->name('banners.edit');
+        Route::put('/banners/{banner}', [\App\Http\Controllers\Web\AdminBannerController::class, 'update'])->name('banners.update');
+        Route::patch('/banners/{banner}/toggle', [\App\Http\Controllers\Web\AdminBannerController::class, 'toggle'])->name('banners.toggle');
+        Route::delete('/banners/{banner}', [\App\Http\Controllers\Web\AdminBannerController::class, 'destroy'])->name('banners.destroy');
     });
