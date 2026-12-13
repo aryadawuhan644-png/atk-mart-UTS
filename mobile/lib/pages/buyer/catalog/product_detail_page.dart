@@ -12,6 +12,7 @@ import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/wishlist_provider.dart';
 import '../ulasan/produk_ulasan_page.dart';
+import 'product_rekomendasi_section.dart';
 import '../../auth/login_page.dart';
 import '../../../providers/catalog_provider.dart';
 import '../cart/cart_page.dart';
@@ -881,6 +882,16 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
                             ),
                           ),
                         ],
+                      ),
+                      const SizedBox(height: 16),
+                      ProductRekomendasiSection(
+                        produkId: product.id,
+                        onProductTap: (rek) {
+                          AppNav.push(
+                            context,
+                            ProdukDetailPage(produk: rek),
+                          );
+                        },
                       ),
                     ],
                   ),

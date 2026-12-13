@@ -119,6 +119,96 @@ class ProdukController extends Controller
         ], 200);
     }
 
+    public function rekomendasi(int $id): JsonResponse
+    {
+        $produk = Produk::find($id);
+        if (!$produk) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '404',
+                'message' => 'Produk tidak ditemukan',
+                'data' => null,
+            ], 404);
+        }
+
+        $limit = 10;
+        $selectedIds = [$produk->id];
+        $results = collect();
+
+        $baseFilter = fn ($q) => $q->where('tersedia', true)
+            ->where(function ($sub) {
+                $sub->where('stok', '>', 0)->orWhere('pre_order', true);
+            });
+
+        // 1. Kategori yang sama
+        $sameCategory = Produk::with('hargaGrosir')
+            ->whereNotIn('id', $selectedIds)
+            ->where('kategori', $produk->kategori)
+            ->tap($baseFilter)
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get();
+
+        foreach ($sameCategory as $item) {
+            $results->push($item);
+            $selectedIds[] = $item->id;
+        }
+
+        // 2. Produk terlaris
+        if ($results->count() < $limit) {
+            $needed = $limit - $results->count();
+            $bestsellerIds = \App\Models\PesananDetail::query()
+                ->join('pesanan', 'pesanan_detail.pesanan_id', '=', 'pesanan.id')
+                ->join('produk', 'pesanan_detail.produk_id', '=', 'produk.id')
+                ->whereNotIn('produk.id', $selectedIds)
+                ->where('produk.tersedia', true)
+                ->where(function ($sub) {
+                    $sub->where('produk.stok', '>', 0)->orWhere('produk.pre_order', true);
+                })
+                ->whereIn('pesanan.status', ['selesai', 'dibayar', 'diproses', 'dikirim'])
+                ->select('produk.id', \Illuminate\Support\Facades\DB::raw('SUM(pesanan_detail.jumlah) as total_terjual'))
+                ->groupBy('produk.id')
+                ->orderByDesc('total_terjual')
+                ->limit($needed)
+                ->pluck('produk.id')
+                ->all();
+
+            if (!empty($bestsellerIds)) {
+                $bestsellers = Produk::with('hargaGrosir')
+                    ->whereIn('id', $bestsellerIds)
+                    ->get()
+                    ->keyBy('id');
+                foreach ($bestsellerIds as $bid) {
+                    if ($bestsellers->has($bid)) {
+                        $results->push($bestsellers->get($bid));
+                        $selectedIds[] = $bid;
+                    }
+                }
+            }
+        }
+
+        // 3. Produk aktif terbaru lainnya
+        if ($results->count() < $limit) {
+            $needed = $limit - $results->count();
+            $fallback = Produk::with('hargaGrosir')
+                ->whereNotIn('id', $selectedIds)
+                ->tap($baseFilter)
+                ->orderByDesc('id')
+                ->limit($needed)
+                ->get();
+            foreach ($fallback as $item) {
+                $results->push($item);
+            }
+        }
+
+        return response()->json([
+            'status' => 'sukses',
+            'code' => '200',
+            'message' => 'Rekomendasi produk berhasil diambil',
+            'data' => $results->take($limit)->map(fn (Produk $p) => self::formatProduk($p))->values(),
+        ]);
+    }
+
     /**
      * Endpoint Publik: GET /api/produk/{id}/gambar
      * Mengembalikan file gambar fisik produk melalui API publik dengan header CORS dan Content-Type yang sesuai.

@@ -27,6 +27,7 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/produk', [ProdukController::class, 'index']);
 Route::get('/produk/{id}/gambar', [ProdukController::class, 'gambar']);
 Route::get('/produk/{id}', [ProdukController::class, 'show']);
+Route::get('/produk/{id}/rekomendasi', [ProdukController::class, 'rekomendasi']);
 Route::get('/produk/{produkId}/ulasan', [\App\Http\Controllers\Api\UlasanController::class, 'indexByProduk']);
 Route::get('/katalog/promosi', [\App\Http\Controllers\Api\KatalogPromosiController::class, 'index']);
 Route::get('/kurir', [KurirController::class, 'index']);

@@ -1219,4 +1219,17 @@ class LayananApi {
       (data) => data as Map<String, dynamic>,
     );
   }
+
+  static Future<List<Product>> ambilRekomendasiProduk(int produkId) async {
+    final api = LayananApi();
+    return api._request<List<Product>>(
+      () => api._client.get(
+        api._uri('/produk/$produkId/rekomendasi'),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => (data as List<dynamic>)
+          .map((item) => Product.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
 }
