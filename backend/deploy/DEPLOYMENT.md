@@ -1,0 +1,90 @@
+# ATK Mart - Production Deployment
+
+## Arsitektur
+- VPS 1: Nginx Load Balancer + HTTPS.
+- VPS 2: Laravel API 1, MySQL, RabbitMQ, NFS Server, workers.
+- VPS 3: Laravel API 2, NFS Client.
+- OS: Ubuntu Server 24.04 LTS.
+
+## Firewall
+
+### VPS 1 - Public Load Balancer
+- TCP 22: SSH.
+- TCP 80: HTTP dan ACME challenge.
+- TCP 443: HTTPS.
+
+### VPS 2 - API, Database, RabbitMQ, NFS
+- TCP 22: SSH.
+- TCP 8080: hanya dari IP privat VPS 1.
+- TCP 3306: hanya dari IP privat VPS 3.
+- TCP 5672: hanya dari IP privat VPS 3.
+- TCP 2049: hanya dari IP privat VPS 3.
+- Port lainnya tidak dibuka untuk publik.
+
+### VPS 3 - API Node 2
+- TCP 22: SSH.
+- TCP 8080: hanya dari IP privat VPS 1.
+- Koneksi keluar ke VPS 2:
+  - TCP 3306 (MySQL).
+  - TCP 5672 (RabbitMQ).
+  - TCP 2049 (NFS).
+
+Catatan:
+- Jangan membuka MySQL, RabbitMQ, atau NFS ke internet publik.
+- Izinkan SSH sebelum mengaktifkan UFW.
+- Jangan mengaktifkan firewall sebelum aturan SSH dan jaringan privat diverifikasi.
+
+## Urutan Deployment
+
+1. Siapkan Ubuntu dan SSH pada ketiga VPS.
+2. Catat IP publik dan IP privat setiap VPS.
+3. Atur firewall dan jaringan privat.
+4. Pasang Docker Engine dan Docker Compose Plugin pada VPS 2 dan VPS 3.
+5. Siapkan NFS Server pada VPS 2.
+6. Siapkan NFS Client pada VPS 3.
+7. Pastikan shared storage ter-mount dan dapat ditulis.
+8. Buat .env.production VPS 2 dan VPS 3.
+9. Salin source code dan build image production pada VPS 2.
+10. Jalankan migrasi database satu kali dari VPS 2.
+11. Jalankan aplikasi dan workers pada VPS 2.
+12. Jalankan aplikasi pada VPS 3.
+13. Uji API langsung dari jaringan privat.
+14. Pasang Nginx Load Balancer pada VPS 1.
+15. Arahkan domain ke IP publik VPS 1.
+16. Terbitkan sertifikat HTTPS.
+17. Uji API melalui domain dan aplikasi Flutter.
+
+## Catatan Operasional
+- APP_KEY harus sama pada VPS 2 dan VPS 3.
+- APP_URL harus menggunakan domain HTTPS yang sama.
+- Database dan RabbitMQ berada di VPS 2.
+- Migrasi database hanya dijalankan satu kali.
+- Shared storage mencakup storage/app/public dan storage/app/private.
+- Backup database dan shared storage harus dijadwalkan.
+- Jangan menjalankan production Compose sebelum NFS dan environment siap.
+
+## VPS 1 - HTTPS dan Certbot
+
+1. Arahkan DNS domain ke IP publik VPS 1.
+2. Pastikan port TCP 80 dan 443 dapat diakses dari internet.
+3. Jalankan:
+   sudo bash deploy/setup-vps1.sh DOMAIN_ATK_MART
+4. Pastikan halaman HTTP dapat diakses.
+5. Terbitkan sertifikat dan aktifkan HTTPS:
+   sudo bash deploy/enable-https-vps1.sh DOMAIN_ATK_MART EMAIL_AKTIF
+6. Pastikan HTTPS dapat diakses dan sertifikat valid.
+
+Catatan:
+- Jangan jalankan aktivasi HTTPS sebelum DNS dan HTTP siap.
+- Certbot menggunakan webroot /var/www/certbot.
+- Sertifikat perlu diperpanjang otomatis; periksa dengan:
+  sudo certbot renew --dry-run
+- Jangan menghapus sertifikat atau private key Let's Encrypt.
+
+## Backup dan Pemulihan
+
+- Backup database MySQL secara berkala.
+- Backup seluruh /srv/atk-mart/storage-app, termasuk public dan private.
+- Simpan backup di lokasi terpisah dari VPS 2.
+- Uji pemulihan database dan file sebelum dianggap memiliki backup yang valid.
+- Jangan mengandalkan volume Docker sebagai satu-satunya backup.

@@ -1,0 +1,44 @@
+services:
+  app:
+    image: atk-mart-api:production
+    build:
+      context: .
+      dockerfile: Dockerfile.prod
+    container_name: atk-mart-prod-api-2
+    restart: unless-stopped
+    init: true
+    env_file:
+      - .env.production
+    volumes:
+      - type: bind
+        source: /srv/atk-mart/storage-app
+        target: /var/www/html/storage/app
+        bind:
+          create_host_path: false
+    networks:
+      - atk-prod-network
+
+  nginx:
+    image: atk-mart-nginx:production
+    build:
+      context: .
+      dockerfile: Dockerfile.nginx.prod
+    container_name: atk-mart-prod-nginx-2
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - type: bind
+        source: /srv/atk-mart/storage-app
+        target: /var/www/html/storage/app
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - atk-prod-network
+    depends_on:
+      - app
+
+networks:
+  atk-prod-network:
+    driver: bridge
