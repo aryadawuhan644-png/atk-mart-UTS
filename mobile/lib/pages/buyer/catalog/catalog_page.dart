@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../api/layanan_api.dart';
 import '../../../api/models/product.dart';
 import '../../../core/connectivity_state.dart';
 import '../../../providers/auth_provider.dart';
@@ -10,11 +11,15 @@ import '../../../main.dart' show SessionPengguna, formatAppErrorMessage, produkU
 import '../../auth/login_page.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/wishlist_provider.dart';
+import '../wishlist/wishlist_page.dart';
 import 'catalog_promosi_section.dart';
 import '../../../providers/catalog_provider.dart';
 import '../../../providers/notification_provider.dart';
 import '../../../widgets/notification_bell_button.dart';
 import '../../../widgets/product_card.dart';
+import '../../../widgets/skeleton.dart';
+import '../../../widgets/state_views.dart';
+import '../../../widgets/wishlist_heart_button.dart';
 import '../cart/cart_page.dart';
 import 'product_detail_page.dart';
 
@@ -29,11 +34,9 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
   final ScrollController _produkScrollController = ScrollController();
   final TextEditingController _searchController = TextEditingController();
 
-  static const List<String> _kategoriList = [
-    'Semua',
-    'Alat Tulis',
-    'Buku & Perlengkapan Belajar',
-  ];
+  List<String> _kategoriList = const ['Semua'];
+  bool _isLoadingKategori = false;
+  String? _kategoriError;
 
   static const List<String> _sortOptions = [
     'Default',
@@ -44,8 +47,39 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
   final Set<int> _animatingAddedProductIds = <int>{};
   bool _isCartDismissed = false;
 
+  Future<void> _loadKategori() async {
+    if (_isLoadingKategori) return;
+    setState(() {
+      _isLoadingKategori = true;
+      _kategoriError = null;
+    });
+    try {
+      final fetched = await LayananApi.ambilDaftarKategori();
+      if (!mounted) return;
+      final merged = <String>['Semua'];
+      for (final name in fetched) {
+        if (!merged.contains(name)) {
+          merged.add(name);
+        }
+      }
+      setState(() {
+        _kategoriList = merged;
+        _isLoadingKategori = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoadingKategori = false;
+        _kategoriError = formatAppErrorMessage(e);
+      });
+    }
+  }
+
   Future<void> handleReload() async {
-    await ref.read(catalogProvider.notifier).refresh();
+    await Future.wait([
+      ref.read(catalogProvider.notifier).refresh(),
+      _loadKategori(),
+    ]);
     if (SessionPengguna.isLoggedIn && ref.read(authProvider).isAuthenticated) {
       ref.read(notificationProvider.notifier).refreshUnreadCount();
     }
@@ -179,6 +213,7 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
     super.initState();
     _produkScrollController.addListener(_onProdukScroll);
     produkUpdateNotifier.addListener(reload);
+    Future.microtask(_loadKategori);
   }
 
   @override
@@ -211,27 +246,26 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
     final showFloatingCart = cartCount > 0 && !_isCartDismissed;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FA),
+      backgroundColor: Colors.white,
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            // ── Minimalist Clean Header ──────────────────────────────────────
+            // ── Minimalist Editorial Header ──────────────────────────────────
             Container(
               color: Colors.white,
               child: Column(
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 12, 10, 10),
                     child: Row(
                       children: [
-                        // Store branding
                         Container(
-                          width: 36,
-                          height: 36,
+                          width: 38,
+                          height: 38,
                           decoration: BoxDecoration(
                             color: const Color(0xFF0B2342),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
                           ),
                           child: const Icon(
                             Icons.storefront_rounded,
@@ -248,16 +282,16 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                               Text(
                                 'ATK Mart',
                                 style: TextStyle(
-                                  fontSize: 17,
+                                  fontSize: 18,
                                   fontWeight: FontWeight.w800,
-                                  letterSpacing: -0.4,
+                                  letterSpacing: -0.5,
                                   color: Color(0xFF0B2342),
                                 ),
                               ),
                               Text(
-                                'Toko Alat Tulis & Belajar Modern',
+                                'Alat Tulis & Kantor Pilihan',
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 11.5,
                                   fontWeight: FontWeight.w500,
                                   color: Color(0xFF6B7280),
                                 ),
@@ -265,14 +299,27 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                             ],
                           ),
                         ),
-                        // Notification Bell Icon with Unread Badge
+                        IconButton(
+                          icon: const Icon(
+                            Icons.favorite_border_rounded,
+                            color: Color(0xFF172033),
+                            size: 21,
+                          ),
+                          tooltip: 'Wishlist',
+                          onPressed: () async {
+                            if (!SessionPengguna.isLoggedIn) {
+                              await AppNav.push(context, const LoginPage());
+                              return;
+                            }
+                            await AppNav.push(context, const WishlistPage());
+                          },
+                        ),
                         const NotificationBellButton(),
-                        // Top Cart Icon with Badge
                         IconButton(
                           icon: const AnimatedCartBadgeIcon(
                             icon: Icons.shopping_bag_outlined,
                             color: Color(0xFF0B2342),
-                            size: 22,
+                            size: 21,
                           ),
                           tooltip: 'Keranjang',
                           onPressed: () async {
@@ -280,7 +327,6 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                             if (mounted) AppNav.push(context, const KeranjangPage());
                           },
                         ),
-                        // Refresh button
                         Consumer(
                           builder: (context, ref, _) {
                             final isReloading = ref.watch(
@@ -353,9 +399,24 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                         child: ListView.separated(
                           padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
                           scrollDirection: Axis.horizontal,
-                          itemCount: _kategoriList.length,
+                          itemCount: _kategoriList.length + (_isLoadingKategori || _kategoriError != null ? 1 : 0),
                           separatorBuilder: (_, _) => const SizedBox(width: 8),
                           itemBuilder: (context, i) {
+                            if (i == _kategoriList.length) {
+                              if (_isLoadingKategori) {
+                                return const Center(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(strokeWidth: 2),
+                                  ),
+                                );
+                              }
+                              return ActionChip(
+                                label: const Text('Muat Kategori', style: TextStyle(fontSize: 11)),
+                                onPressed: _loadKategori,
+                              );
+                            }
                             final kat = _kategoriList[i];
                             final isSelected = selectedCategory == kat;
                             return PressableScale(
@@ -364,22 +425,22 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                               child: AnimatedContainer(
                                 duration: const Duration(milliseconds: 180),
                                 curve: Curves.easeInOut,
-                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                                 decoration: BoxDecoration(
                                   color: isSelected ? const Color(0xFF0B2342) : Colors.white,
-                                  borderRadius: BorderRadius.circular(18),
+                                  borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
                                     color: isSelected ? const Color(0xFF0B2342) : const Color(0xFFE5E7EB),
-                                    width: 0.8,
+                                    width: 1.1,
                                   ),
                                 ),
                                 child: Center(
                                   child: Text(
                                     kat,
                                     style: TextStyle(
-                                      fontSize: 12,
-                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                                      color: isSelected ? Colors.white : const Color(0xFF6B7280),
+                                      fontSize: 12.5,
+                                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                                      color: isSelected ? Colors.white : const Color(0xFF172033),
                                     ),
                                   ),
                                 ),
@@ -390,7 +451,7 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                       );
                     },
                   ),
-                  const Divider(height: 1, thickness: 0.8, color: Color(0xFFE5E7EB)),
+                  const SizedBox(height: 4),
                 ],
               ),
             ),
@@ -406,83 +467,52 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                   final selectedSort = catalogState?.selectedSort ?? 'Default';
 
                   if (catalogAsync.isLoading && catalogState == null) {
-                    return const ProductListSkeleton();
+                    return const SingleChildScrollView(
+                      physics: NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.only(top: 12, bottom: 24),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          BannerSkeleton(height: 168),
+                          SizedBox(height: 18),
+                          SpotlightSkeleton(height: 215),
+                          SizedBox(height: 20),
+                          ProductGridSkeleton(count: 4),
+                        ],
+                      ),
+                    );
                   }
 
                   if (catalogAsync.hasError && catalogState == null) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24.0),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.cloud_off_rounded, size: 50, color: Color(0xFFB91C1C)),
-                            const SizedBox(height: 12),
-                            Text(
-                              formatAppErrorMessage(catalogAsync.error!),
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 14, color: Color(0xFF172033)),
-                            ),
-                            const SizedBox(height: 16),
-                            ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF0B2342),
-                                foregroundColor: Colors.white,
-                              ),
-                              icon: isReloading
-                                  ? const SizedBox(
-                                      width: 16,
-                                      height: 16,
-                                      child: CircularProgressIndicator(
-                                          strokeWidth: 2, color: Colors.white),
-                                    )
-                                  : const Icon(Icons.refresh, size: 18),
-                              label: Text(isReloading ? 'Mencoba...' : 'Coba Lagi'),
-                              onPressed: isReloading ? null : handleReload,
-                            ),
-                          ],
-                        ),
-                      ),
+                    return AppErrorState(
+                      message: formatAppErrorMessage(catalogAsync.error!),
+                      onRetry: isReloading ? null : handleReload,
                     );
                   }
 
                   final List<Product> produkList = catalogState?.sortedProducts ?? [];
 
                   if (produkList.isEmpty && !catalogAsync.isLoading) {
-                    return Center(
-                      child: Padding(
-                        padding: const EdgeInsets.all(24.0),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.inventory_2_outlined, size: 52, color: Color(0xFF94A3B8)),
-                            const SizedBox(height: 12),
-                            Text(
-                              _searchController.text.isNotEmpty || selectedCategory != 'Semua'
-                                  ? 'Tidak ada produk yang sesuai dengan pencarian atau filter.'
-                                  : 'Belum ada produk yang tersedia di katalog.',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 13.5, color: Color(0xFF6B7280)),
-                            ),
-                            if (_searchController.text.isNotEmpty ||
-                                selectedCategory != 'Semua' ||
-                                selectedSort != 'Default') ...[
-                              const SizedBox(height: 14),
-                              OutlinedButton(
-                                style: OutlinedButton.styleFrom(
-                                  foregroundColor: const Color(0xFF0B2342),
-                                  side: const BorderSide(color: Color(0xFFBFDBFE)),
-                                ),
-                                onPressed: () {
-                                  _searchController.clear();
-                                  ref.read(catalogProvider.notifier).resetFilters();
-                                },
-                                child: const Text('Reset Filter & Pencarian'),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
+                    final hasActiveFilter = _searchController.text.isNotEmpty ||
+                        selectedCategory != 'Semua' ||
+                        selectedSort != 'Default';
+                    return AppEmptyState(
+                      icon: Icons.inventory_2_outlined,
+                      title: hasActiveFilter
+                          ? 'Produk tidak ditemukan'
+                          : 'Katalog masih kosong',
+                      message: _searchController.text.isNotEmpty ||
+                              selectedCategory != 'Semua'
+                          ? 'Tidak ada produk yang sesuai dengan pencarian atau filter.'
+                          : 'Belum ada produk yang tersedia di katalog.',
+                      actionLabel:
+                          hasActiveFilter ? 'Reset Filter & Pencarian' : null,
+                      onAction: hasActiveFilter
+                          ? () {
+                              _searchController.clear();
+                              ref.read(catalogProvider.notifier).resetFilters();
+                            }
+                          : null,
                     );
                   }
 
@@ -503,103 +533,30 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                               controller: _produkScrollController,
                               physics: const AlwaysScrollableScrollPhysics(),
                               slivers: [
-                                // ── Optional Promo Banner (Ref 2 & 3) ───────────────
-                                if (_searchController.text.isEmpty && selectedCategory == 'Semua')
-                                  SliverToBoxAdapter(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                                        decoration: BoxDecoration(
-                                          gradient: const LinearGradient(
-                                            colors: [Color(0xFF0B2342), Color(0xFF1E3A8A)],
-                                            begin: Alignment.topLeft,
-                                            end: Alignment.bottomRight,
-                                          ),
-                                          borderRadius: BorderRadius.circular(14),
-                                          boxShadow: const [
-                                            BoxShadow(
-                                              color: Color(0x180B2342),
-                                              blurRadius: 10,
-                                              offset: Offset(0, 3),
-                                            ),
-                                          ],
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment: CrossAxisAlignment.start,
-                                                children: [
-                                                  Container(
-                                                    padding: const EdgeInsets.symmetric(
-                                                        horizontal: 7, vertical: 2.5),
-                                                    decoration: BoxDecoration(
-                                                      color: Colors.white.withValues(alpha: 0.15),
-                                                      borderRadius: BorderRadius.circular(6),
-                                                    ),
-                                                    child: const Text(
-                                                      'HEMAT & PRAKTIS',
-                                                      style: TextStyle(
-                                                        fontSize: 9.5,
-                                                        fontWeight: FontWeight.w700,
-                                                        color: Colors.white,
-                                                        letterSpacing: 0.5,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 6),
-                                                  const Text(
-                                                    'Grosir Alat Tulis & Kantor',
-                                                    style: TextStyle(
-                                                      fontSize: 15,
-                                                      fontWeight: FontWeight.w800,
-                                                      color: Colors.white,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 2),
-                                                  const Text(
-                                                    'Beli banyak makin hemat. Pengiriman cepat area Malang.',
-                                                    style: TextStyle(
-                                                      fontSize: 11,
-                                                      color: Color(0xFFE2E8F0),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              width: 44,
-                                              height: 44,
-                                              decoration: BoxDecoration(
-                                                color: Colors.white.withValues(alpha: 0.12),
-                                                shape: BoxShape.circle,
-                                              ),
-                                              child: const Icon(
-                                                Icons.local_shipping_outlined,
-                                                color: Colors.white,
-                                                size: 24,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
+                                // ── Banner Carousel & Spotlight ─────────────────────
+                                SliverToBoxAdapter(
+                                  child: CatalogPromosiSection(
+                                    onProductTap: (produk) async {
+                                      await AppNav.push(
+                                        context,
+                                        ProdukDetailPage(produk: produk),
+                                      );
+                                    },
                                   ),
+                                ),
 
                                 // ── Sort and Count Toolbar ──────────────────────────
                                 SliverToBoxAdapter(
                                   child: Padding(
-                                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
                                     child: Row(
                                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                       children: [
                                         Text(
                                           '${produkList.length} Produk Pilihan',
                                           style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w800,
                                             color: Color(0xFF172033),
                                           ),
                                         ),
@@ -614,7 +571,7 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                               padding: const EdgeInsets.symmetric(horizontal: 10),
                                               decoration: BoxDecoration(
                                                 color: Colors.white,
-                                                borderRadius: BorderRadius.circular(8),
+                                                borderRadius: BorderRadius.circular(10),
                                                 border: Border.all(
                                                     color: const Color(0xFFE5E7EB), width: 0.8),
                                               ),
@@ -660,26 +617,14 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                     final tileWidth = (width - 32 - 12 * (crossAxisCount - 1)) /
                                         crossAxisCount;
 
-                                    return SliverMainAxisGroup(
-                                      slivers: [
-                                        SliverToBoxAdapter(
-                                          child: CatalogPromosiSection(
-                                            onProductTap: (produk) async {
-                                              await AppNav.push(
-                                                context,
-                                                ProdukDetailPage(produk: produk),
-                                              );
-                                              if (mounted) reload();
-                                            },
-                                          ),
-                                        ),
-                                        SliverPadding(
-                                      // CRITICAL: bottom padding is 96 when floating cart is shown so products are never covered!
+                                    return SliverPadding(
                                       padding: EdgeInsets.fromLTRB(
                                         16,
                                         0,
                                         16,
-                                        showFloatingCart ? 96 : 24,
+                                        (isLoadingMore || loadMoreError != null)
+                                            ? 8
+                                            : (showFloatingCart ? 96 : 24),
                                       ),
                                       sliver: SliverGrid(
                                         gridDelegate:
@@ -691,80 +636,71 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                         ),
                                         delegate: SliverChildBuilderDelegate(
                                           (context, index) {
-                                            if (index >= produkList.length) {
-                                              if (loadMoreError != null) {
-                                                return Center(
-                                                  child: TextButton.icon(
-                                                    onPressed: () => ref
-                                                        .read(catalogProvider.notifier)
-                                                        .loadMore(),
-                                                    icon: const Icon(Icons.refresh),
-                                                    label: const Text('Coba muat lagi'),
-                                                  ),
-                                                );
-                                              }
-                                              return const Center(
-                                                child: CircularProgressIndicator(
-                                                    color: Color(0xFF0B2342)),
-                                              );
-                                            }
                                             final produk = produkList[index];
                                             final isWishlisted = ref
                                                 .watch(wishlistProvider)
                                                 .containsProduct(produk.id);
-                                            return StaggeredListItem(
-                                              index: index,
-                                              child: Stack(
-                                                children: [
-                                                  ProductCard(
-                                                    product: produk,
-                                                    isAdded: _animatingAddedProductIds
-                                                        .contains(produk.id),
-                                                    onAdd: () => _beliProduk(produk),
+                                            return Stack(
+                                              children: [
+                                                ProductCard(
+                                                  product: produk,
+                                                  isAdded: _animatingAddedProductIds
+                                                      .contains(produk.id),
+                                                  onAdd: () => _beliProduk(produk),
+                                                  onTap: () async {
+                                                    await AppNav.push(
+                                                      context,
+                                                      ProdukDetailPage(produk: produk),
+                                                    );
+                                                  },
+                                                ),
+                                                Positioned(
+                                                  top: 6,
+                                                  right: 6,
+                                                  child: WishlistHeartButton(
+                                                    isWishlisted: isWishlisted,
+                                                    size: 18,
                                                     onTap: () async {
-                                                      await AppNav.push(
-                                                        context,
-                                                        ProdukDetailPage(produk: produk),
-                                                      );
-                                                      if (mounted) reload();
+                                                      if (!SessionPengguna.isLoggedIn) {
+                                                        await AppNav.push(context, const LoginPage());
+                                                        return;
+                                                      }
+                                                      await ref
+                                                          .read(wishlistProvider.notifier)
+                                                          .toggle(produk);
                                                     },
                                                   ),
-                                                  Positioned(
-                                                    top: 4,
-                                                    right: 4,
-                                                    child: Material(
-                                                      color: Colors.white.withValues(alpha: 0.85),
-                                                      shape: const CircleBorder(),
-                                                      child: IconButton(
-                                                        iconSize: 20,
-                                                        constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
-                                                        padding: EdgeInsets.zero,
-                                                        icon: Icon(
-                                                          isWishlisted ? Icons.favorite : Icons.favorite_border,
-                                                          color: isWishlisted ? Colors.red : Colors.grey.shade600,
-                                                        ),
-                                                        onPressed: () async {
-                                                          if (!SessionPengguna.isLoggedIn) {
-                                                            await AppNav.push(context, const LoginPage());
-                                                            return;
-                                                          }
-                                                          await ref.read(wishlistProvider.notifier).toggle(produk);
-                                                        },
-                                                      ),
-                                                    ),
-                                                  ),
-                                                ],
-                                              ),
+                                                ),
+                                              ],
                                             );
                                           },
-                                          childCount: produkList.length +
-                                              (isLoadingMore || loadMoreError != null ? 1 : 0),
+                                          childCount: produkList.length,
                                         ),
                                       ),
-                                    ),
-                                  ]);
+                                    );
                                   },
                                 ),
+
+                                // ── Load More Skeleton / Error Footer ───────────────
+                                if (isLoadingMore || loadMoreError != null)
+                                  SliverToBoxAdapter(
+                                    child: Padding(
+                                      padding: EdgeInsets.only(
+                                        bottom: showFloatingCart ? 96 : 20,
+                                      ),
+                                      child: loadMoreError != null
+                                          ? Center(
+                                              child: TextButton.icon(
+                                                onPressed: () => ref
+                                                    .read(catalogProvider.notifier)
+                                                    .loadMore(),
+                                                icon: const Icon(Icons.refresh_rounded),
+                                                label: const Text('Coba muat lagi'),
+                                              ),
+                                            )
+                                          : const LoadMoreSkeleton(),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),

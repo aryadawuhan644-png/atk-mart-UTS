@@ -272,23 +272,19 @@ class _NotificationDetailPageState
 
           // Main Notification Card
           Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: AppColors.surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppColors.border),
-            ),
+            padding: const EdgeInsets.all(20),
+            decoration: AppDecor.tile(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
+                      width: 46,
+                      height: 46,
                       decoration: BoxDecoration(
                         color: accent.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
+                        shape: BoxShape.circle,
                       ),
                       child: Icon(
                         NotificationItemCard.iconForType(notification.type),
@@ -430,7 +426,7 @@ class _NotificationDetailPageState
                 elevation: 0,
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
               ),
               icon: const Icon(Icons.receipt_long_rounded, size: 19),
@@ -454,7 +450,7 @@ class _NotificationDetailPageState
                 side: const BorderSide(color: AppColors.border),
                 padding: const EdgeInsets.symmetric(vertical: 12),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
               ),
               icon: const Icon(Icons.done_rounded, size: 18),

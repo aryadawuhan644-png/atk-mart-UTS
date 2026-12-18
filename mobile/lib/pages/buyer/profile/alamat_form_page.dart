@@ -11,6 +11,7 @@ import '../../../main.dart' show formatAppErrorMessage;
 import '../../../providers/alamat_provider.dart';
 import '../../../providers/wilayah_provider.dart';
 import '../../../services/location_permission_service.dart';
+import '../../../theme/app_theme.dart';
 import '../../../widgets/osm_location_picker.dart';
 
 class AlamatFormPage extends ConsumerStatefulWidget {
@@ -393,55 +394,51 @@ class _AlamatFormPageState extends ConsumerState<AlamatFormPage> {
     final kecamatanAsync = ref.watch(kecamatanMalangProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF7F8FA),
+      backgroundColor: AppColors.surface,
       appBar: AppBar(
-        title: Text(isEdit ? 'Edit Alamat' : 'Tambah Alamat'),
+        backgroundColor: AppColors.surface,
+        title: Text(
+          isEdit ? 'Edit Alamat' : 'Tambah Alamat',
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
       ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
             child: Form(
               key: _formKey,
-              child: Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: Column(
+              child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     // Info wilayah layanan tetap (Provinsi & Kota)
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 10),
+                          horizontal: 14, vertical: 12),
                       decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        color: AppColors.emeraldSoft,
+                        borderRadius: BorderRadius.circular(14),
                       ),
                       child: const Row(
                         children: [
                           Icon(Icons.location_city_rounded,
-                              size: 18, color: Color(0xFF0B2342)),
-                          SizedBox(width: 8),
+                              size: 18, color: AppColors.emerald),
+                          SizedBox(width: 10),
                           Expanded(
                             child: Text(
                               'Wilayah Layanan: Jawa Timur · Kota Malang',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: Color(0xFF0B2342),
+                                color: AppColors.emerald,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 14),
+                    const SizedBox(height: 18),
 
                     TextFormField(
                       controller: _labelCtrl,
@@ -628,7 +625,7 @@ class _AlamatFormPageState extends ConsumerState<AlamatFormPage> {
                       valueListenable: _savingNotifier,
                       builder: (context, saving, _) {
                         return SizedBox(
-                          height: 48,
+                          height: 52,
                           child: ElevatedButton(
                             onPressed: saving ? null : _submit,
                             child: saving
@@ -644,6 +641,10 @@ class _AlamatFormPageState extends ConsumerState<AlamatFormPage> {
                                     isEdit
                                         ? 'Simpan Perubahan'
                                         : 'Simpan Alamat',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                    ),
                                   ),
                           ),
                         );
@@ -651,7 +652,6 @@ class _AlamatFormPageState extends ConsumerState<AlamatFormPage> {
                     ),
                   ],
                 ),
-              ),
             ),
           ),
         ),

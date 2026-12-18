@@ -83,7 +83,7 @@ class OfflineCache {
         _lastProfileKey,
         jsonEncode({
           'saved_at': DateTime.now().toIso8601String(),
-          'data': profileData,
+          'data': {...profileData}..remove('token'),
         }),
       );
     } catch (_) {}

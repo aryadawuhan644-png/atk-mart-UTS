@@ -75,7 +75,7 @@ class CatalogState {
 // CatalogNotifier – mengelola state katalog produk
 // ---------------------------------------------------------------------------
 class CatalogNotifier extends AsyncNotifier<CatalogState> {
-  static const int _perPage = 10;
+  static const int _perPage = 16;
   final LayananApi _api = LayananApi();
   bool _isFetchingMore = false;
 

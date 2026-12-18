@@ -51,6 +51,7 @@ class KelolaProdukNotifier extends AsyncNotifier<List<Product>> {
       gambarNama: gambarNama,
     );
     ref.invalidate(catalogProvider);
+    ref.invalidate(productDetailProvider(id));
     await refresh();
     return result;
   }
@@ -58,6 +59,7 @@ class KelolaProdukNotifier extends AsyncNotifier<List<Product>> {
   Future<void> hapusProduk(int id) async {
     await LayananApi().deleteProduk(id);
     ref.invalidate(catalogProvider);
+    ref.invalidate(productDetailProvider(id));
     await refresh();
   }
 
@@ -65,6 +67,7 @@ class KelolaProdukNotifier extends AsyncNotifier<List<Product>> {
     await LayananApi().hapusGambarProduk(id);
     ImageCacheConfig.invalidateProduct(id);
     ref.invalidate(catalogProvider);
+    ref.invalidate(productDetailProvider(id));
     await refresh();
   }
 }

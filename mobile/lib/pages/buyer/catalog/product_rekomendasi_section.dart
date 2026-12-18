@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../../api/layanan_api.dart';
 import '../../../api/models/product.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/skeleton.dart';
 
 class ProductRekomendasiSection extends StatefulWidget {
   final int produkId;
@@ -62,83 +64,119 @@ class _ProductRekomendasiSectionState extends State<ProductRekomendasiSection> {
       children: [
         const Text(
           'Produk Rekomendasi',
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: AppColors.textPrimary,
+            letterSpacing: -0.2,
+          ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         if (_loading)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 16),
-            child: Center(child: CircularProgressIndicator()),
-          )
+          const SpotlightSkeleton(height: 184)
         else if (_error != null)
-          Row(
-            children: [
-              Expanded(
-                child: Text(_error!, style: const TextStyle(color: Colors.red)),
-              ),
-              TextButton(onPressed: _load, child: const Text('Coba Lagi')),
-            ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: AppDecor.card(color: AppColors.dangerSoft),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.cloud_off_rounded,
+                  size: 18,
+                  color: AppColors.danger,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _error!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppColors.danger,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _load,
+                  child: const Text('Coba Lagi'),
+                ),
+              ],
+            ),
           )
         else if (_items.isEmpty)
           const Text(
             'Belum ada produk rekomendasi.',
-            style: TextStyle(color: Colors.black54),
+            style: TextStyle(
+              fontSize: 13,
+              color: AppColors.textSecondary,
+            ),
           )
         else
           SizedBox(
-            height: 150,
+            height: 186,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
               itemBuilder: (_, i) {
                 final p = _items[i];
-                return InkWell(
-                  onTap: () => widget.onProductTap(p),
-                  child: Container(
-                    width: 130,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.grey.shade200),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Container(
-                            width: double.infinity,
-                            color: Colors.grey.shade100,
-                            child: p.gambar != null && p.gambar!.isNotEmpty
-                                ? Image.network(
-                                    p.gambar!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) =>
-                                        const Icon(Icons.inventory_2_outlined),
-                                  )
-                                : const Icon(Icons.inventory_2_outlined),
+                return Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () => widget.onProductTap(p),
+                    child: SizedBox(
+                      width: 138,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Container(
+                              width: double.infinity,
+                              decoration: AppDecor.studioBox(radius: 16),
+                              clipBehavior: Clip.antiAlias,
+                              child: p.gambar != null && p.gambar!.isNotEmpty
+                                  ? Image.network(
+                                      p.gambar!,
+                                      cacheWidth: 420,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, _, _) => const Icon(
+                                        Icons.inventory_2_outlined,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    )
+                                  : const Icon(
+                                      Icons.inventory_2_outlined,
+                                      color: AppColors.textSecondary,
+                                    ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          p.nama,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 12,
+                          const SizedBox(height: 8),
+                          Text(
+                            p.nama,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                              height: 1.25,
+                              color: AppColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        Text(
-                          _rupiah.format(p.harga),
-                          style: const TextStyle(
-                            color: Colors.indigo,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 12,
+                          const SizedBox(height: 3),
+                          Text(
+                            _rupiah.format(p.harga),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 );

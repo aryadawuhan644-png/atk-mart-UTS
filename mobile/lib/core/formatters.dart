@@ -67,7 +67,7 @@ String formatAppErrorMessage(Object error) {
       str.contains('Failed host lookup') ||
       str.contains('ClientException') ||
       str.contains('Connection refused')) {
-    return 'Gagal terhubung ke server ATK Mart.\nPastikan backend Laravel berjalan di http://127.0.0.1:8000.';
+    return 'Gagal terhubung ke server ATK Mart.\nPeriksa koneksi internet Anda lalu coba lagi.';
   }
   if (str.contains('RequestTimeoutException') ||
       str.contains('TimeoutException') ||

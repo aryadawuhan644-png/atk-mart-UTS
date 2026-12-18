@@ -12,6 +12,8 @@ import '../../../main.dart'
 import '../../../providers/alamat_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/checkout_provider.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/skeleton.dart';
 import '../orders/rincian_pesanan_page.dart';
 import '../voucher/voucher_list_page.dart';
 import '../../pembayaran_page.dart';
@@ -198,7 +200,10 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       ..sort((a, b) => ((a['cost'] as num?) ?? 0).compareTo((b['cost'] as num?) ?? 0));
   }
 
-  Future<void> _fetchRajaOngkirForAlamat(int alamatId) async {
+  Future<void> _fetchRajaOngkirForAlamat(
+    int alamatId, {
+    bool forceRefresh = false,
+  }) async {
     if (ConnectivityState.isOffline) {
       setState(() {
         _isLoadingRajaOngkir = false;
@@ -213,6 +218,7 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
       });
       return;
     }
+
     final requestId = ++_rajaOngkirRequestId;
     setState(() {
       _isLoadingRajaOngkir = true;
@@ -595,19 +601,23 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     final fieldErrors = checkoutState.fieldErrors;
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.background,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
               'Checkout Pesanan',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
             if (SessionPengguna.currentAccount != null)
               Text(
                 'Akun: ${SessionPengguna.currentAccount!.nama}',
-                style:
-                    const TextStyle(fontSize: 11, color: Color(0xFF6B7280)),
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  color: AppColors.textSecondary,
+                ),
               ),
           ],
         ),
@@ -628,20 +638,32 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Wrap(
-                          alignment: WrapAlignment.spaceBetween,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          spacing: 8,
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
-                            const Text(
-                              'Informasi Penerima & Alamat',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF172033),
+                            const Expanded(
+                              child: Text(
+                                'Alamat Pengiriman',
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                ),
                               ),
                             ),
                             TextButton.icon(
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppColors.primary,
+                                backgroundColor: AppColors.primarySoft,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 6,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius:
+                                      BorderRadius.circular(AppRadius.pill),
+                                ),
+                              ),
                               onPressed: () async {
                                 final picked = await Navigator.push<AlamatPengiriman>(
                                   context,
@@ -657,39 +679,69 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                   _kotaController.text = picked.kota;
                                 }
                               },
-                              icon: const Icon(Icons.bookmarks_outlined, size: 17),
-                              label: const Text('Pilih Alamat'),
+                              icon: const Icon(Icons.location_on_outlined, size: 16),
+                              label: const Text(
+                                'Pilih Alamat',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
                             ),
                           ],
                         ),
+                        const SizedBox(height: 10),
                         ValueListenableBuilder<AlamatPengiriman?>(
                           valueListenable: _selectedAlamatNotifier,
                           builder: (context, selected, _) {
-                            if (selected == null) return const SizedBox(height: 8);
+                            if (selected == null) return const SizedBox(height: 4);
                             return Column(
                               children: [
                                 Container(
                                   width: double.infinity,
-                                  margin: const EdgeInsets.only(bottom: 8),
-                                  padding: const EdgeInsets.all(12),
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFEAF0F7),
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: const Color(0xFFBDD5ED)),
-                                  ),
+                                  margin: const EdgeInsets.only(bottom: 10),
+                                  padding: const EdgeInsets.all(14),
+                                  decoration: AppDecor.tile(),
                                   child: Row(
                                     children: [
-                                      const Icon(Icons.location_on_rounded,
-                                          size: 18, color: Color(0xFF0B2342)),
-                                      const SizedBox(width: 8),
+                                      Container(
+                                        width: 42,
+                                        height: 42,
+                                        decoration: const BoxDecoration(
+                                          color: AppColors.primary,
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: const Icon(
+                                          Icons.location_on_rounded,
+                                          size: 20,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
                                       Expanded(
-                                        child: Text(
-                                          'Alamat terpilih: ${selected.label} (${selected.namaPenerima})',
-                                          style: const TextStyle(
-                                            fontSize: 12.5,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF0B2342),
-                                          ),
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              '${selected.label} · ${selected.namaPenerima}',
+                                              style: const TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w800,
+                                                color: AppColors.textPrimary,
+                                              ),
+                                            ),
+                                            const SizedBox(height: 2),
+                                            Text(
+                                              '${selected.alamatLengkap}, ${selected.kecamatan}',
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12.5,
+                                                color: AppColors.textSecondary,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ),
                                     ],
@@ -702,20 +754,14 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                         ),
                         Container(
                           padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 1),
-                          ),
+                          decoration: AppDecor.tile(),
                           child: Column(
                             children: [
                               TextFormField(
                                 controller: _namaController,
                                 decoration: InputDecoration(
                                   labelText: 'Nama Lengkap Penerima *',
-                                  prefixIcon: const Icon(Icons.person_outline),
-                                  border: const OutlineInputBorder(),
+                                  prefixIcon: const Icon(Icons.person_outline_rounded),
                                   errorText: fieldErrors['nama_penerima'],
                                 ),
                                 onChanged: (_) {
@@ -738,7 +784,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                   labelText: 'Alamat Lengkap Pengiriman *',
                                   prefixIcon:
                                       const Icon(Icons.location_on_outlined),
-                                  border: const OutlineInputBorder(),
                                   errorText: fieldErrors['alamat'],
                                 ),
                                 onChanged: (_) {
@@ -762,7 +807,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                       'Pengiriman ATK Mart saat ini khusus area Kota Malang',
                                   prefixIcon:
                                       const Icon(Icons.location_city_outlined),
-                                  border: const OutlineInputBorder(),
                                   errorText: fieldErrors['kota'],
                                 ),
                                 onChanged: (_) {
@@ -783,24 +827,19 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 20),
                         const Text(
                           'Opsi Pengiriman (RajaOngkir)',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF172033),
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Container(
                           padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 1),
-                          ),
+                          decoration: AppDecor.tile(),
                           child: Column(
                             children: [
                               if (_isLoadingRajaOngkir)
@@ -841,7 +880,9 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                         onPressed: _selectedAlamatNotifier.value == null
                                             ? null
                                             : () => _fetchRajaOngkirForAlamat(
-                                                _selectedAlamatNotifier.value!.id),
+                                                _selectedAlamatNotifier.value!.id,
+                                                forceRefresh: true,
+                                              ),
                                         icon: const Icon(Icons.refresh, size: 16),
                                         label: const Text('Hitung ulang ongkir'),
                                       ),
@@ -859,7 +900,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                       decoration: const InputDecoration(
                                         labelText: 'Pilih Layanan Kurir (RajaOngkir) *',
                                         prefixIcon: Icon(Icons.local_shipping_outlined),
-                                        border: OutlineInputBorder(),
                                       ),
                                       items: _rajaOngkirServices.map((svc) {
                                         final courier = (svc['code'] ?? svc['courier'] ?? '').toString().toUpperCase();
@@ -953,198 +993,70 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                 ),                            ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 20),
                         const Text(
                           'Metode Pembayaran',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF172033),
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Container(
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 1),
-                          ),
+                          decoration: AppDecor.tile(),
+                          clipBehavior: Clip.antiAlias,
                           child: Column(
                             children: [
-                              InkWell(
-                                onTap: () {
-                                  setState(() {
-                                    _metodePembayaran = 'tunai_di_tempat';
-                                  });
-                                },
-                                borderRadius: const BorderRadius.vertical(
-                                    top: Radius.circular(12)),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _metodePembayaran == 'tunai_di_tempat'
-                                            ? Icons.radio_button_checked
-                                            : Icons.radio_button_unchecked,
-                                        color: _metodePembayaran ==
-                                                'tunai_di_tempat'
-                                            ? const Color(0xFF0B2342)
-                                            : const Color(0xFF94A3B8),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      const Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Tunai di Tempat (COD)',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF172033),
-                                              ),
-                                            ),
-                                            SizedBox(height: 2),
-                                            Text(
-                                              'Bayar langsung secara tunai saat barang diantarkan kurir',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Color(0xFF6B7280)),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              _buildPaymentOptionRow(
+                                value: 'tunai_di_tempat',
+                                icon: Icons.payments_outlined,
+                                title: 'Tunai di Tempat (COD)',
+                                subtitle:
+                                    'Bayar langsung secara tunai saat barang diantarkan kurir',
                               ),
-                              const Divider(
-                                  height: 1, color: Color(0xFFF7F8FA)),
-                              InkWell(
-                                onTap: () {
-                                  setState(() {
-                                    _metodePembayaran = 'qris';
-                                  });
-                                },
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _metodePembayaran == 'qris'
-                                            ? Icons.radio_button_checked
-                                            : Icons.radio_button_unchecked,
-                                        color: _metodePembayaran == 'qris'
-                                            ? const Color(0xFF0B2342)
-                                            : const Color(0xFF94A3B8),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      const Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'QRIS (Midtrans)',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF172033),
-                                              ),
-                                            ),
-                                            SizedBox(height: 2),
-                                            Text(
-                                              'Bayar instan dengan scan QRIS Midtrans',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Color(0xFF6B7280)),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              const Divider(height: 1, color: AppColors.border),
+                              _buildPaymentOptionRow(
+                                value: 'qris',
+                                icon: Icons.qr_code_2_rounded,
+                                title: 'QRIS (Midtrans)',
+                                subtitle:
+                                    'Bayar instan dengan scan QRIS Midtrans',
                               ),
-                              const Divider(height: 1),
-                              InkWell(
-                                onTap: () {
-                                  setState(() {
-                                    _metodePembayaran = 'transfer_manual';
-                                  });
-                                },
-                                borderRadius: const BorderRadius.vertical(
-                                    bottom: Radius.circular(12)),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        _metodePembayaran == 'transfer_manual'
-                                            ? Icons.radio_button_checked
-                                            : Icons.radio_button_unchecked,
-                                        color: _metodePembayaran ==
-                                                'transfer_manual'
-                                            ? const Color(0xFF0B2342)
-                                            : const Color(0xFF94A3B8),
-                                      ),
-                                      const SizedBox(width: 12),
-                                      const Expanded(
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              'Virtual Account (Midtrans)',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: Color(0xFF172033),
-                                              ),
-                                            ),
-                                            SizedBox(height: 2),
-                                            Text(
-                                              'Transfer ke nomor Virtual Account bank otomatis',
-                                              style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: Color(0xFF6B7280)),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              const Divider(height: 1, color: AppColors.border),
+                              _buildPaymentOptionRow(
+                                value: 'transfer_manual',
+                                icon: Icons.account_balance_outlined,
+                                title: 'Virtual Account (Midtrans)',
+                                subtitle:
+                                    'Transfer ke nomor Virtual Account bank otomatis',
                               ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 20),
                         const Text(
-                          'Rincian Pembayaran (Dihitung Server)',
+                          'Rincian Pembayaran',
                           style: TextStyle(
                             fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF172033),
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Container(
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 1),
-                          ),
+                          padding: const EdgeInsets.all(18),
+                          decoration: AppDecor.tile(),
                           child: checkoutState.isLoadingSummary
-                              ? const Center(
-                                  child: Padding(
-                                    padding: EdgeInsets.all(12.0),
-                                    child: CircularProgressIndicator(),
+                              ? const ShimmerScope(
+                                  child: Column(
+                                    children: [
+                                      SkeletonBox(height: 14),
+                                      SizedBox(height: 10),
+                                      SkeletonBox(height: 14),
+                                      SizedBox(height: 14),
+                                      SkeletonBox(height: 22),
+                                    ],
                                   ),
                                 )
                               : checkoutState.errorSummary != null
@@ -1250,7 +1162,6 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                                                 decoration: const InputDecoration(
                                                   hintText: 'Kode voucher (opsional)',
                                                   isDense: true,
-                                                  border: OutlineInputBorder(),
                                                 ),
                                               ),
                                             ),
@@ -1410,17 +1321,17 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                   ),
                 ),
 
-                // Tombol Buat Pesanan
+                // Tombol Buat Pesanan (Pill CTA Reference Image 3)
                 Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border(top: BorderSide(color: AppColors.border)),
                     boxShadow: [
                       BoxShadow(
-                        color:
-                            const Color(0xFF172033).withValues(alpha: 0.06),
-                        blurRadius: 10,
-                        offset: const Offset(0, -3),
+                        color: Color(0x0D0B2342),
+                        blurRadius: 12,
+                        offset: Offset(0, -3),
                       ),
                     ],
                   ),
@@ -1428,13 +1339,15 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                     top: false,
                     child: SizedBox(
                       width: double.infinity,
-                      height: 48,
+                      height: 52,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFF0B2342),
+                          backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
+                          elevation: 0,
                           shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12)),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill)),
                         ),
                         onPressed: (checkoutState.isSubmitting ||
                                 isOffline ||
@@ -1481,6 +1394,70 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
     },
   ),
 );
+  }
+
+  Widget _buildPaymentOptionRow({
+    required String value,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+  }) {
+    final selected = _metodePembayaran == value;
+    return InkWell(
+      onTap: () => setState(() => _metodePembayaran = value),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: selected ? AppColors.primary : AppColors.studio,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 19,
+                color: selected ? Colors.white : AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              selected
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_unchecked_rounded,
+              size: 22,
+              color: selected ? AppColors.primary : AppColors.border,
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _buildDeliveryRangeBanner() {

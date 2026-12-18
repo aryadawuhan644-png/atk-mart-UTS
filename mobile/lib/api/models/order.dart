@@ -17,6 +17,7 @@ class OrderItem {
   final int jumlah;
   final int subtotal;
   final bool menungguStok;
+  final bool sudahDiulas;
 
   const OrderItem({
     required this.id,
@@ -27,6 +28,7 @@ class OrderItem {
     required this.jumlah,
     required this.subtotal,
     required this.menungguStok,
+    this.sudahDiulas = false,
   });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) => OrderItem(
@@ -38,6 +40,7 @@ class OrderItem {
         jumlah: json['jumlah'] as int,
         subtotal: json['subtotal'] as int,
         menungguStok: json['menunggu_stok'] as bool,
+        sudahDiulas: json['sudah_diulas'] == true,
       );
 }
 

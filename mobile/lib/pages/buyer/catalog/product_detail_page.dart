@@ -7,11 +7,13 @@ import '../../../core/connectivity_state.dart';
 import '../../../core/session.dart';
 import '../../../core/motion.dart';
 import '../../../main.dart'
-    show formatAppErrorMessage, ProdukImageWidget, produkUpdateNotifier;
+    show formatAppErrorMessage, produkUpdateNotifier;
 import '../../../providers/auth_provider.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/wishlist_provider.dart';
+import '../../../theme/app_theme.dart';
 import '../ulasan/produk_ulasan_page.dart';
+import 'product_detail_widgets.dart';
 import 'product_rekomendasi_section.dart';
 import '../../auth/login_page.dart';
 import '../../../providers/catalog_provider.dart';
@@ -301,15 +303,20 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
   Widget _buildDetailBadge(Product p) {
     if (!p.tersedia) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-            color: const Color(0xFFF7F8FA),
-            borderRadius: BorderRadius.circular(8)),
-        child: const Text('Tidak Tersedia',
-            style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF6B7280))),
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: AppColors.border),
+        ),
+        child: const Text(
+          'Tidak Tersedia',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.textSecondary,
+          ),
+        ),
       );
     }
     if (p.preOrder) {
@@ -318,73 +325,51 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
               ? ' · Tiba: ${p.estimasiTersedia}'
               : '';
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFFFFBEB),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFFDE68A), width: 0.8),
+          color: AppColors.warningSoft,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
         ),
-        child: Text('Pre-Order$estimasi',
-            style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFD97706))),
+        child: Text(
+          'Pre-Order$estimasi',
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.warning,
+          ),
+        ),
       );
     }
     if (p.stok == 0) {
       return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
-          color: const Color(0xFFFEF2F2),
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFFECACA), width: 0.8),
+          color: AppColors.dangerSoft,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
         ),
-        child: const Text('Stok Habis',
-            style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFFDC2626))),
+        child: const Text(
+          'Stok Habis',
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            color: AppColors.danger,
+          ),
+        ),
       );
     }
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-          color: const Color(0xFFECFDF5),
-          borderRadius: BorderRadius.circular(8)),
-      child: Text('Stok Tersedia: ${p.stok} unit',
-          style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF059669))),
-    );
-  }
-
-  Widget _buildAttributeBox(String label, String value, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE5E7EB)),
+        color: AppColors.emeraldSoft,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
       ),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: const Color(0xFF0B2342)),
-          const SizedBox(width: 8),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label,
-                  style:
-                      const TextStyle(fontSize: 11, color: Color(0xFF6B7280))),
-              Text(value,
-                  style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF172033))),
-            ],
-          ),
-        ],
+      child: Text(
+        'Stok Tersedia: ${p.stok} unit',
+        style: const TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w700,
+          color: AppColors.emerald,
+        ),
       ),
     );
   }
@@ -395,303 +380,212 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
     final wishlistState = ref.watch(wishlistProvider);
     final isWishlisted = wishlistState.containsProduct(widget.produk.id);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.produk.nama),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.rate_review_outlined),
-            tooltip: 'Ulasan Produk',
-            onPressed: () {
-              AppNav.push(
-                context,
-                ProdukUlasanPage(
-                  produkId: widget.produk.id,
-                  namaProduk: widget.produk.nama,
-                ),
-              );
-            },
-          ),
-          IconButton(
-            icon: Icon(
-              isWishlisted ? Icons.favorite : Icons.favorite_border,
-              color: isWishlisted ? Colors.red : null,
-            ),
-            tooltip: isWishlisted ? 'Hapus dari Favorit' : 'Tambah ke Favorit',
-            onPressed: () async {
-              if (!await _ensureLoggedIn()) return;
-              await ref.read(wishlistProvider.notifier).toggle(widget.produk);
-            },
-          ),
-          IconButton(
-            icon: const AnimatedCartBadgeIcon(),
-            tooltip: 'Keranjang Belanja',
-            onPressed: () async {
-              if (!await _ensureLoggedIn()) return;
-              if (mounted) AppNav.push(context, const KeranjangPage());
-            },
-          ),
-        ],
-      ),
-      body: Builder(
-        builder: (context) {
-          final Product product = detailAsync.value ?? widget.produk;
-          final bool canOrder =
-              product.tersedia && (product.preOrder || product.stok > 0);
-          final int maxBeli = product.preOrder ? 9999 : product.stok;
-          final int hargaSatuan = _hitungHargaSatuan(product, _jumlah);
-          final int subtotal = hargaSatuan * _jumlah;
-          final bool isGrosirActive =
-              product.hargaGrosir.isNotEmpty && hargaSatuan < product.harga;
+    final Product product = detailAsync.value ?? widget.produk;
+    final bool canOrder =
+        product.tersedia && (product.preOrder || product.stok > 0);
+    final int maxBeli = product.preOrder ? 9999 : product.stok;
+    final int hargaSatuan = _hitungHargaSatuan(product, _jumlah);
+    final int subtotal = hargaSatuan * _jumlah;
+    final bool isGrosirActive =
+        product.hargaGrosir.isNotEmpty && hargaSatuan < product.harga;
 
-          return Column(
-            children: [
-              if (detailAsync.isLoading)
-                const LinearProgressIndicator(
-                  minHeight: 2.5,
-                  backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation(Color(0xFF0B2342)),
-                ),
-              Expanded(
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 860),
-                    child: RefreshIndicator(
-                      onRefresh: () => ref
-                          .read(productDetailProvider(widget.produk.id).notifier)
-                          .refresh(),
-                      child: SingleChildScrollView(
+    return Scaffold(
+      backgroundColor: AppColors.surface,
+      body: Column(
+        children: [
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 860),
+                child: RefreshIndicator(
+                  color: AppColors.primary,
+                  onRefresh: () => ref
+                      .read(productDetailProvider(widget.produk.id).notifier)
+                      .refresh(),
+                  child: SingleChildScrollView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          width: double.infinity,
-                          height: 260,
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFF8FAFC),
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 0.8),
-                          ),
-                          clipBehavior: Clip.antiAlias,
-                          child: Center(
-                            child: ProdukImageWidget(
-                              imageUrl: product.gambar,
-                              width: double.infinity,
-                              height: 260,
-                              borderRadius: BorderRadius.circular(16),
-                              fit: BoxFit.contain,
-                              heroTag: 'product-img-${product.id}',
-                            ),
-                          ),
+                        // 1. Hero Image + Floating Back, Wishlist, Cart
+                        ProductHeroHeader(
+                          product: product,
+                          isWishlisted: isWishlisted,
+                          onBack: () => Navigator.of(context).maybePop(),
+                          onToggleWishlist: () async {
+                            if (!await _ensureLoggedIn()) return;
+                            await ref
+                                .read(wishlistProvider.notifier)
+                                .toggle(product);
+                          },
+                          onOpenCart: () async {
+                            if (!await _ensureLoggedIn()) return;
+                            if (mounted) {
+                              AppNav.push(context, const KeranjangPage());
+                            }
+                          },
                         ),
-                        const SizedBox(height: 16),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                product.nama,
-                                style: const TextStyle(
-                                  fontSize: 21,
-                                  fontWeight: FontWeight.w800,
-                                  color: Color(0xFF172033),
-                                  letterSpacing: -0.3,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            _buildDetailBadge(product),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                            border: Border.all(
-                                color: const Color(0xFFE5E7EB), width: 1),
+                        if (detailAsync.isLoading)
+                          const LinearProgressIndicator(
+                            minHeight: 2,
+                            backgroundColor: Colors.transparent,
+                            valueColor:
+                                AlwaysStoppedAnimation(AppColors.primary),
                           ),
+
+                        // Main Content Body
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text('Harga Satuan Normal',
-                                  style: TextStyle(
-                                      fontSize: 12, color: Color(0xFF6B7280))),
-                              const SizedBox(height: 2),
+                              // Kategori pill & status stok
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primarySoft,
+                                      borderRadius: BorderRadius.circular(
+                                        AppRadius.pill,
+                                      ),
+                                    ),
+                                    child: Text(
+                                      product.kategori,
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                  _buildDetailBadge(product),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+
+                              // Nama produk
+                              Text(
+                                product.nama,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                  letterSpacing: -0.4,
+                                  height: 1.2,
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+
+                              // Harga utama & badge grosir aktif
                               Text(
                                 _formatRupiah(product.harga),
                                 style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFF0B2342),
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.primary,
+                                  letterSpacing: -0.4,
                                 ),
                               ),
                               if (isGrosirActive) ...[
-                                const SizedBox(height: 6),
+                                const SizedBox(height: 8),
                                 Container(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 8, vertical: 4),
+                                    horizontal: 10,
+                                    vertical: 5,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: const Color(0xFFEAF0F7),
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: AppColors.emeraldSoft,
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.sm),
                                   ),
                                   child: Text(
                                     'Harga Grosir Aktif: ${_formatRupiah(hargaSatuan)} / pcs untuk $_jumlah item',
                                     style: const TextStyle(
                                       fontSize: 12,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0B2342),
+                                      fontWeight: FontWeight.w700,
+                                      color: AppColors.emerald,
                                     ),
                                   ),
                                 ),
                               ],
+                              const SizedBox(height: 16),
+
+                              // Ringkasan spesifikasi (1 baris bersih tanpa bingkai luar)
+                              ProductSpecStrip(product: product),
+                              const Padding(
+                                padding: EdgeInsets.symmetric(vertical: 16),
+                                child: Divider(height: 1, color: AppColors.border),
+                              ),
+
+                              // 2. Deskripsi Produk (editorial terbuka tanpa kotak kaku)
+                              const Text(
+                                'Deskripsi Produk',
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                product.deskripsi != null &&
+                                        product.deskripsi!.isNotEmpty
+                                    ? product.deskripsi!
+                                    : 'Tidak ada deskripsi untuk produk ini.',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: AppColors.textSecondary,
+                                  height: 1.55,
+                                ),
+                              ),
+
+                              // 3. Tingkat Harga Grosir
+                              if (product.hargaGrosir.isNotEmpty) ...[
+                                const SizedBox(height: 20),
+                                ProductWholesaleCard(
+                                  tiers: product.hargaGrosir,
+                                  currentQty: _jumlah,
+                                  formatRupiah: _formatRupiah,
+                                ),
+                              ],
+
+                              // 4. Ulasan Produk (rating bintang + preview + Lihat Semua)
+                              const SizedBox(height: 20),
+                              ProductReviewPreviewSection(
+                                produkId: product.id,
+                                onSeeAll: () {
+                                  AppNav.push(
+                                    context,
+                                    ProdukUlasanPage(
+                                      produkId: product.id,
+                                      namaProduk: product.nama,
+                                    ),
+                                  );
+                                },
+                              ),
+
+                              // 5. Produk Rekomendasi
+                              const SizedBox(height: 22),
+                              ProductRekomendasiSection(
+                                produkId: product.id,
+                                onProductTap: (rek) {
+                                  AppNav.push(
+                                    context,
+                                    ProdukDetailPage(produk: rek),
+                                  );
+                                },
+                              ),
                             ],
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        Row(
-                          children: [
-                            Expanded(
-                                child: _buildAttributeBox('Kategori',
-                                    product.kategori, Icons.category_outlined)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                                child: _buildAttributeBox(
-                                    'Stok Fisik',
-                                    '${product.stok} unit',
-                                    Icons.inventory_outlined)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                                child: _buildAttributeBox(
-                                    'Pre-Order',
-                                    product.preOrder ? 'Ya' : 'Tidak',
-                                    Icons.schedule_outlined)),
-                            const SizedBox(width: 8),
-                            Expanded(
-                                child: _buildAttributeBox(
-                                    'Status Produk',
-                                    product.tersedia
-                                        ? 'Tersedia'
-                                        : 'Dinonaktifkan',
-                                    Icons.check_circle_outline)),
-                          ],
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'Deskripsi Produk',
-                          style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF172033)),
-                        ),
-                        const SizedBox(height: 6),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: const Color(0xFFE5E7EB)),
-                          ),
-                          child: Text(
-                            product.deskripsi != null &&
-                                    product.deskripsi!.isNotEmpty
-                                ? product.deskripsi!
-                                : 'Tidak ada deskripsi untuk produk ini.',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              color: Color(0xFF334155),
-                              height: 1.4,
-                            ),
-                          ),
-                        ),
-                        if (product.hargaGrosir.isNotEmpty) ...[
-                          const SizedBox(height: 16),
-                          const Text(
-                            'Tingkat Harga Grosir (Server)',
-                            style: TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF172033)),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              border:
-                                  Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
-                            child: Column(
-                              children: product.hargaGrosir.map((tier) {
-                                final bool tierReached =
-                                    _jumlah >= tier.minKuantitas;
-                                return Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 14, vertical: 10),
-                                  decoration: BoxDecoration(
-                                    color: tierReached
-                                        ? const Color(0xFFEAF0F7)
-                                        : Colors.transparent,
-                                    border: const Border(
-                                        bottom: BorderSide(
-                                            color: Color(0xFFF7F8FA))),
-                                  ),
-                                  child: Row(
-                                    mainAxisAlignment:
-                                        MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            tierReached
-                                                ? Icons.check_circle
-                                                : Icons.radio_button_unchecked,
-                                            size: 16,
-                                            color: tierReached
-                                                ? const Color(0xFF0B2342)
-                                                : const Color(0xFF94A3B8),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            'Beli minimal ${tier.minKuantitas} unit',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: tierReached
-                                                  ? FontWeight.bold
-                                                  : FontWeight.normal,
-                                              color: const Color(0xFF172033),
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      Text(
-                                        '${_formatRupiah(tier.hargaSatuan)} / unit',
-                                        style: TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: tierReached
-                                              ? const Color(0xFF0B2342)
-                                              : const Color(0xFF172033),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                              }).toList(),
-                            ),
-                          ),
-                        ],
                       ],
                     ),
                   ),
@@ -699,210 +593,24 @@ class _ProdukDetailPageState extends ConsumerState<ProdukDetailPage> {
               ),
             ),
           ),
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 860),
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF172033).withValues(alpha: 0.06),
-                      blurRadius: 10,
-                      offset: const Offset(0, -3),
-                    ),
-                  ],
-                ),
-                child: SafeArea(
-                  top: false,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Container(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF7F8FA),
-                              borderRadius: BorderRadius.circular(10),
-                              border:
-                                  Border.all(color: const Color(0xFFE5E7EB)),
-                            ),
-                            child: Row(
-                              children: [
-                                IconButton(
-                                  icon: const Icon(Icons.remove, size: 18),
-                                  onPressed: (!canOrder || _jumlah <= 1)
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            _jumlah--;
-                                          });
-                                        },
-                                ),
-                                Container(
-                                  constraints:
-                                      const BoxConstraints(minWidth: 36),
-                                  alignment: Alignment.center,
-                                  child: Text('$_jumlah',
-                                      style: const TextStyle(
-                                          fontSize: 15,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF172033))),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.add, size: 18),
-                                  onPressed: (!canOrder || _jumlah >= maxBeli)
-                                      ? null
-                                      : () {
-                                          setState(() {
-                                            _jumlah++;
-                                          });
-                                        },
-                                ),
-                              ],
-                            ),
-                          ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              const Text('Estimasi Subtotal',
-                                  style: TextStyle(
-                                      fontSize: 11, color: Color(0xFF6B7280))),
-                              Text(_formatRupiah(subtotal),
-                                  style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                      color: Color(0xFF0B2342))),
-                            ],
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: SizedBox(
-                              height: 48,
-                              child: PressableScale(
-                                enabled: canOrder &&
-                                    !_isAddingToCart &&
-                                    !_isBuyingNow,
-                                enableHaptic: true,
-                                child: OutlinedButton.icon(
-                                  style: OutlinedButton.styleFrom(
-                                    foregroundColor: !canOrder
-                                        ? const Color(0xFF94A3B8)
-                                        : const Color(0xFF172033),
-                                    side: BorderSide(
-                                        color: !canOrder
-                                            ? const Color(0xFFCBD5E1)
-                                            : const Color(0xFF172033),
-                                        width: 1.5),
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
-                                  ),
-                                  onPressed: (!canOrder ||
-                                          _isAddingToCart ||
-                                          _isBuyingNow)
-                                      ? null
-                                      : () => _tambahKeKeranjang(product),
-                                  icon: _isAddingToCart
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2))
-                                      : Icon(
-                                          product.preOrder
-                                              ? Icons.schedule
-                                              : Icons.add_shopping_cart,
-                                          size: 18),
-                                  label: Text(
-                                      product.preOrder
-                                          ? 'Keranjang PO'
-                                          : 'Keranjang',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13),
-                                      overflow: TextOverflow.ellipsis),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: SizedBox(
-                              height: 48,
-                              child: PressableScale(
-                                enabled: canOrder &&
-                                    !_isAddingToCart &&
-                                    !_isBuyingNow,
-                                enableHaptic: true,
-                                child: ElevatedButton.icon(
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: !canOrder
-                                        ? const Color(0xFF94A3B8)
-                                        : (product.preOrder
-                                            ? const Color(0xFFD97706)
-                                            : const Color(0xFF0B2342)),
-                                    foregroundColor: Colors.white,
-                                    elevation: 0,
-                                    shape: RoundedRectangleBorder(
-                                        borderRadius:
-                                            BorderRadius.circular(12)),
-                                  ),
-                                  onPressed: (!canOrder ||
-                                          _isAddingToCart ||
-                                          _isBuyingNow)
-                                      ? null
-                                      : () => _beliSekarang(product),
-                                  icon: _isBuyingNow
-                                      ? const SizedBox(
-                                          width: 18,
-                                          height: 18,
-                                          child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              valueColor:
-                                                  AlwaysStoppedAnimation(
-                                                      Colors.white)))
-                                      : const Icon(Icons.flash_on, size: 18),
-                                  label: Text(
-                                      product.preOrder
-                                          ? 'Beli PO'
-                                          : 'Beli Sekarang',
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 13),
-                                      overflow: TextOverflow.ellipsis),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      ProductRekomendasiSection(
-                        produkId: product.id,
-                        onProductTap: (rek) {
-                          AppNav.push(
-                            context,
-                            ProdukDetailPage(produk: rek),
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
+
+          // 6. Sticky Purchase Bar (selalu menempel di bawah layar)
+          StickyPurchaseBar(
+            quantity: _jumlah,
+            subtotalText: _formatRupiah(subtotal),
+            canOrder: canOrder,
+            isPreOrder: product.preOrder,
+            canDecrease: canOrder && _jumlah > 1,
+            canIncrease: canOrder && _jumlah < maxBeli,
+            isAddingToCart: _isAddingToCart,
+            isBuyingNow: _isBuyingNow,
+            onDecrease: () => setState(() => _jumlah--),
+            onIncrease: () => setState(() => _jumlah++),
+            onAddToCart: () => _tambahKeKeranjang(product),
+            onBuyNow: () => _beliSekarang(product),
           ),
         ],
-      );
-    },
-  ),
+      ),
     );
   }
 }

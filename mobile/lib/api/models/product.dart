@@ -63,7 +63,9 @@ class Product {
         deskripsi: json['deskripsi'] as String?,
         preOrder: json['pre_order'] as bool,
         estimasiTersedia: json['estimasi_tersedia'] as String?,
-        gambar: json['gambar'] as String?,
+        gambar: (json['gambar'] as String?)?.isNotEmpty == true
+            ? json['gambar'] as String?
+            : json['gambar_url'] as String?,
         hargaGrosir: (json['harga_grosir'] as List? ?? [])
             .map((e) => HargaGrosirTier.fromJson(e as Map<String, dynamic>))
             .toList(),

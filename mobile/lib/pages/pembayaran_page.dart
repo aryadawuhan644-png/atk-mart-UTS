@@ -2,12 +2,16 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:http/http.dart' as http;
+import '../core/http_timeout.dart';
 
 import '../api/api_config.dart';
 import '../api/models/pembayaran_model.dart';
 import '../api/token_storage.dart';
+import '../core/motion.dart';
 import '../providers/pembayaran_provider.dart';
+import '../theme/app_theme.dart';
+import '../widgets/skeleton.dart';
+import '../widgets/state_views.dart';
 
 class PembayaranPage extends ConsumerWidget {
   final int pesananId;
@@ -20,94 +24,111 @@ class PembayaranPage extends ConsumerWidget {
     final rekeningAsync = ref.watch(rekeningConfigProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAFC),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Pembayaran Pesanan'),
-        backgroundColor: Colors.white,
-        foregroundColor: const Color(0xFF0F172A),
+        title: const Text(
+          'Pembayaran Pesanan',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.textPrimary,
         elevation: 0,
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
-            onPressed: () => ref.read(pembayaranProvider(pesananId).notifier).syncStatus(),
+            icon: const Icon(Icons.refresh_rounded),
+            tooltip: 'Perbarui Status',
+            onPressed: () =>
+                ref.read(pembayaranProvider(pesananId).notifier).syncStatus(),
           ),
         ],
       ),
-      body: pembayaranAsync.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (err, _) => Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Text('Gagal memuat pembayaran: $err'),
-          ),
-        ),
-        data: (data) => ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            _StatusSummaryCard(data: data),
-            const SizedBox(height: 16),
-            if (data.status == 'direfund' || data.statusRefund == 'berhasil')
-              Container(
-                padding: const EdgeInsets.all(14),
-                margin: const EdgeInsets.only(bottom: 16),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0FDFA),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFF0D9488)),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.check_circle, color: Color(0xFF0D9488)),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'REFUND BERHASIL — Dana telah dikembalikan ke rekening Anda.',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0F766E),
-                        ),
-                      ),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: pembayaranAsync.when(
+            loading: () => const ListSkeleton(count: 3),
+            error: (err, _) => AppErrorState(
+              message: 'Gagal memuat pembayaran: $err',
+              onRetry: () =>
+                  ref.read(pembayaranProvider(pesananId).notifier).syncStatus(),
+            ),
+            data: (data) => ListView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
+              children: [
+                _StatusSummaryCard(data: data),
+                const SizedBox(height: 16),
+                if (data.status == 'direfund' ||
+                    data.statusRefund == 'berhasil')
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    margin: const EdgeInsets.only(bottom: 16),
+                    decoration: BoxDecoration(
+                      color: AppColors.emeraldSoft,
+                      borderRadius: BorderRadius.circular(14),
                     ),
-                  ],
-                ),
-              ),
-            if (data.statusPesanan == 'dibatalkan' && data.status == 'dibayar')
-              _RefundSectionCard(pesananId: pesananId, data: data),
-            if (data.terkunci)
-              _LockedBanner(alasan: data.alasanPenolakan),
-            if (!data.terkunci && data.alasanPenolakan != null && data.alasanPenolakan!.isNotEmpty)
-              _RejectionBanner(alasan: data.alasanPenolakan!),
-            if (data.status != 'direfund' && data.statusRefund != 'berhasil') ...[
-              if (data.metodeKode == 'cod')
-                const _CodInfoCard(),
-              if (data.metodeKode == 'transfer_manual' ||
-                  data.metodeKode == 'transfer' ||
-                  data.metodeKode == 'va' ||
-                  data.metodeKode == 'virtual_account')
-                _VirtualAccountCard(
-                  pesananId: pesananId,
-                  data: data,
-                  gatewayConfigured: rekeningAsync.value?.qrisConfigured ?? false,
-                ),
-              if (data.metodeKode == 'qris')
-                _QrisCard(
-                  pesananId: pesananId,
-                  data: data,
-                  qrisConfigured: rekeningAsync.value?.qrisConfigured ?? false,
-                ),
-            ],
-            if (data.status != 'dibayar' &&
-                data.status != 'direfund' &&
-                data.statusRefund != 'berhasil' &&
-                data.statusPesanan != 'dibatalkan' &&
-                data.statusPesanan != 'selesai' &&
-                data.statusPesanan != 'dikirim') ...[
-              const SizedBox(height: 12),
-              _BatalkanPesananButton(pesananId: pesananId),
-            ],
-            const SizedBox(height: 16),
-            _RiwayatCard(riwayat: data.riwayat),
-          ],
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          color: AppColors.emerald,
+                        ),
+                        SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'REFUND BERHASIL — Dana telah dikembalikan ke rekening Anda.',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: AppColors.emerald,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                if (data.statusPesanan == 'dibatalkan' &&
+                    data.status == 'dibayar')
+                  _RefundSectionCard(pesananId: pesananId, data: data),
+                if (data.terkunci) _LockedBanner(alasan: data.alasanPenolakan),
+                if (!data.terkunci &&
+                    data.alasanPenolakan != null &&
+                    data.alasanPenolakan!.isNotEmpty)
+                  _RejectionBanner(alasan: data.alasanPenolakan!),
+                if (data.status != 'direfund' &&
+                    data.statusRefund != 'berhasil') ...[
+                  if (data.metodeKode == 'cod') const _CodInfoCard(),
+                  if (data.metodeKode == 'transfer_manual' ||
+                      data.metodeKode == 'transfer' ||
+                      data.metodeKode == 'va' ||
+                      data.metodeKode == 'virtual_account')
+                    _VirtualAccountCard(
+                      pesananId: pesananId,
+                      data: data,
+                      gatewayConfigured:
+                          rekeningAsync.value?.qrisConfigured ?? false,
+                    ),
+                  if (data.metodeKode == 'qris')
+                    _QrisCard(
+                      pesananId: pesananId,
+                      data: data,
+                      qrisConfigured:
+                          rekeningAsync.value?.qrisConfigured ?? false,
+                    ),
+                ],
+                if (data.status != 'dibayar' &&
+                    data.status != 'direfund' &&
+                    data.statusRefund != 'berhasil' &&
+                    data.statusPesanan != 'dibatalkan' &&
+                    data.statusPesanan != 'selesai' &&
+                    data.statusPesanan != 'dikirim') ...[
+                  const SizedBox(height: 14),
+                  _BatalkanPesananButton(pesananId: pesananId),
+                ],
+                const SizedBox(height: 16),
+                _RiwayatCard(riwayat: data.riwayat),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -119,10 +140,12 @@ class _BatalkanPesananButton extends ConsumerStatefulWidget {
   const _BatalkanPesananButton({required this.pesananId});
 
   @override
-  ConsumerState<_BatalkanPesananButton> createState() => _BatalkanPesananButtonState();
+  ConsumerState<_BatalkanPesananButton> createState() =>
+      _BatalkanPesananButtonState();
 }
 
-class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> {
+class _BatalkanPesananButtonState
+    extends ConsumerState<_BatalkanPesananButton> {
   bool _isLoading = false;
 
   Future<void> _cancel() async {
@@ -130,14 +153,19 @@ class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> 
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Batalkan Pesanan'),
-        content: const Text('Apakah Anda yakin ingin membatalkan pesanan ini?'),
+        content: const Text(
+          'Apakah Anda yakin ingin membatalkan pesanan ini?',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Tidak'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFDC2626)),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
+            ),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: const Text('Ya, Batalkan'),
           ),
@@ -149,7 +177,7 @@ class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> 
     setState(() => _isLoading = true);
     try {
       final token = await const TokenStorage().readToken();
-      final res = await http.post(
+      final res = await postWithTimeout(
         Uri.parse('${ApiConfig.baseUrl}/pesanan/${widget.pesananId}/batal'),
         headers: {
           'Content-Type': 'application/json',
@@ -166,7 +194,7 @@ class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Pesanan berhasil dibatalkan.'),
-          backgroundColor: Color(0xFF16A34A),
+          backgroundColor: AppColors.emerald,
         ),
       );
     } catch (e) {
@@ -174,7 +202,7 @@ class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Gagal membatalkan pesanan: $e'),
-          backgroundColor: const Color(0xFFDC2626),
+          backgroundColor: AppColors.danger,
         ),
       );
     } finally {
@@ -186,12 +214,15 @@ class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> 
   Widget build(BuildContext context) {
     return SizedBox(
       width: double.infinity,
-      height: 46,
+      height: 48,
       child: OutlinedButton.icon(
         style: OutlinedButton.styleFrom(
-          foregroundColor: const Color(0xFFDC2626),
-          side: const BorderSide(color: Color(0xFFDC2626)),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          foregroundColor: AppColors.danger,
+          backgroundColor: AppColors.dangerSoft,
+          side: BorderSide.none,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.pill),
+          ),
         ),
         icon: _isLoading
             ? const SizedBox(
@@ -202,7 +233,7 @@ class _BatalkanPesananButtonState extends ConsumerState<_BatalkanPesananButton> 
             : const Icon(Icons.cancel_outlined, size: 18),
         label: Text(
           _isLoading ? 'Membatalkan...' : 'Batalkan Pesanan',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          style: const TextStyle(fontWeight: FontWeight.w700),
         ),
         onPressed: _isLoading ? null : _cancel,
       ),
@@ -217,17 +248,16 @@ class _StatusSummaryCard extends StatelessWidget {
   Color _statusColor(String status) {
     switch (status) {
       case 'dibayar':
-        return const Color(0xFF16A34A);
       case 'direfund':
-        return const Color(0xFF0D9488);
+        return AppColors.emerald;
       case 'menunggu_konfirmasi':
-        return const Color(0xFFD97706);
+        return AppColors.warning;
       case 'gagal':
       case 'ditolak':
       case 'kedaluwarsa':
-        return const Color(0xFFDC2626);
+        return AppColors.danger;
       default:
-        return const Color(0xFF2563EB);
+        return AppColors.primary;
     }
   }
 
@@ -235,49 +265,85 @@ class _StatusSummaryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _statusColor(data.status);
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+      padding: const EdgeInsets.all(20),
+      decoration: AppDecor.tile(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                data.nomorPesanan ?? 'Pesanan #${data.pesananId}',
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              Expanded(
+                child: Text(
+                  data.nomorPesanan ?? 'Pesanan #${data.pesananId}',
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
               ),
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(20),
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
                 child: Text(
-                  data.status.toUpperCase(),
-                  style: TextStyle(color: color, fontWeight: FontWeight.w700, fontSize: 11),
+                  data.status.replaceAll('_', ' ').toUpperCase(),
+                  style: TextStyle(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 10.5,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Text('Nominal: Rp ${data.nominal}', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          Text('Metode: ${data.metodeNama ?? data.metodeKode ?? "-"}', style: const TextStyle(color: Color(0xFF475569))),
-          const SizedBox(height: 4),
+          const SizedBox(height: 16),
+          const Text(
+            'Total Pembayaran',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 2),
           Text(
-            'Sisa percobaan: ${data.sisaPercobaan} dari ${data.maksimalPercobaan}',
-            style: TextStyle(
-              color: data.sisaPercobaan == 0 ? const Color(0xFFDC2626) : const Color(0xFF475569),
-              fontWeight: FontWeight.w600,
+            'Rp ${data.nominal}',
+            style: const TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w800,
+              color: AppColors.primary,
+              letterSpacing: -0.6,
             ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 14),
+            child: Divider(height: 1, color: AppColors.border),
+          ),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Metode: ${data.metodeNama ?? data.metodeKode ?? "-"}',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                'Sisa percobaan: ${data.sisaPercobaan} dari ${data.maksimalPercobaan}',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: data.sisaPercobaan == 0
+                      ? AppColors.danger
+                      : AppColors.textSecondary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -295,13 +361,25 @@ class _LockedBanner extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFEF2F2),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFECACA)),
+        color: AppColors.dangerSoft,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Text(
-        'Pembayaran terkunci karena telah mencapai batas 3 kali kegagalan. Hubungi pengelola untuk pemulihan.${alasan != null ? "\nAlasan terakhir: $alasan" : ""}',
-        style: const TextStyle(color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.lock_outline_rounded, color: AppColors.danger),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Pembayaran terkunci karena telah mencapai batas 3 kali kegagalan. Hubungi pengelola untuk pemulihan.${alasan != null ? "\nAlasan terakhir: $alasan" : ""}',
+              style: const TextStyle(
+                color: AppColors.danger,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -317,11 +395,17 @@ class _RejectionBanner extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFFDE68A)),
+        color: AppColors.warningSoft,
+        borderRadius: BorderRadius.circular(14),
       ),
-      child: Text('Alasan penolakan: $alasan', style: const TextStyle(color: Color(0xFF92400E))),
+      child: Text(
+        'Alasan penolakan: $alasan',
+        style: const TextStyle(
+          color: AppColors.warning,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
     );
   }
 }
@@ -332,14 +416,50 @@ class _CodInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
-      child: const Text(
-        'Metode COD dipilih. Siapkan uang tunai sesuai total pesanan saat kurir tiba. Pengelola akan memperbarui status pembayaran setelah diterima.',
+      padding: const EdgeInsets.all(18),
+      decoration: AppDecor.tile(),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: const BoxDecoration(
+              color: AppColors.emeraldSoft,
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.payments_outlined,
+              color: AppColors.emerald,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 14),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Bayar Tunai di Tempat (COD)',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                SizedBox(height: 4),
+                Text(
+                  'Siapkan uang tunai sesuai total pesanan saat kurir tiba. Pengelola akan memperbarui status pembayaran setelah diterima.',
+                  style: TextStyle(
+                    fontSize: 13,
+                    height: 1.45,
+                    color: AppColors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -358,34 +478,45 @@ class _VirtualAccountCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canGenerate = !data.terkunci && data.status != 'dibayar' && gatewayConfigured;
+    final canGenerate =
+        !data.terkunci && data.status != 'dibayar' && gatewayConfigured;
 
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+      padding: const EdgeInsets.all(18),
+      decoration: AppDecor.tile(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Virtual Account Midtrans', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          const Text(
+            'Virtual Account Midtrans',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 15.5,
+              color: AppColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: 8),
           if (!gatewayConfigured)
-            const Text('Kredensial Midtrans belum dikonfigurasi pada server.'),
+            const Text(
+              'Kredensial Midtrans belum dikonfigurasi pada server.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
           if (data.vaNumber != null && data.vaNumber!.isNotEmpty) ...[
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: const Color(0xFFF1F5F9),
-                borderRadius: BorderRadius.circular(10),
-              ),
+              padding: const EdgeInsets.all(14),
+              decoration: AppDecor.studioBox(radius: 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Bank: ${data.vaBank ?? "-"}', style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text(
+                    'Bank ${(data.vaBank ?? "-").toUpperCase()}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
                   const SizedBox(height: 4),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -393,13 +524,24 @@ class _VirtualAccountCard extends ConsumerWidget {
                       Expanded(
                         child: SelectableText(
                           data.vaNumber!,
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, letterSpacing: 0.5),
+                          style: const TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.8,
+                            color: AppColors.primary,
+                          ),
                         ),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.copy, size: 18),
+                        icon: const Icon(
+                          Icons.copy_rounded,
+                          size: 18,
+                          color: AppColors.primary,
+                        ),
                         onPressed: () {
-                          Clipboard.setData(ClipboardData(text: data.vaNumber!));
+                          Clipboard.setData(
+                            ClipboardData(text: data.vaNumber!),
+                          );
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(content: Text('Nomor VA disalin')),
                           );
@@ -408,27 +550,49 @@ class _VirtualAccountCard extends ConsumerWidget {
                     ],
                   ),
                   if (data.vaExpiredAt != null)
-                    Text('Berlaku hingga: ${data.vaExpiredAt}', style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+                    Text(
+                      'Berlaku hingga: ${data.vaExpiredAt}',
+                      style: const TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
           ] else ...[
-            const Text('Pilih bank untuk membuat nomor Virtual Account otomatis (tanpa upload bukti transfer):'),
-            const SizedBox(height: 10),
+            const Text(
+              'Pilih bank untuk membuat nomor Virtual Account otomatis:',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 12),
           ],
           Wrap(
             spacing: 8,
             runSpacing: 8,
             children: data.availableVaBanks.map((bank) {
               return OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primary,
+                  side: const BorderSide(color: AppColors.border, width: 1.2),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                ),
                 onPressed: canGenerate
-                    ? () => ref.read(pembayaranProvider(pesananId).notifier).createVa(
+                    ? () => ref
+                        .read(pembayaranProvider(pesananId).notifier)
+                        .createVa(
                           bank,
-                          idempotencyKey: 'va-$pesananId-$bank-${data.jumlahPercobaan}',
+                          idempotencyKey:
+                              'va-$pesananId-$bank-${data.jumlahPercobaan}',
                         )
                     : null,
-                child: Text(bank.toUpperCase()),
+                child: Text(
+                  bank.toUpperCase(),
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
               );
             }).toList(),
           ),
@@ -451,45 +615,83 @@ class _QrisCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canGenerate = !data.terkunci && data.status != 'dibayar' && qrisConfigured;
+    final canGenerate =
+        !data.terkunci && data.status != 'dibayar' && qrisConfigured;
 
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+      padding: const EdgeInsets.all(18),
+      decoration: AppDecor.tile(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Pembayaran QRIS', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+          const Text(
+            'Pembayaran QRIS',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 15.5,
+              color: AppColors.textPrimary,
+            ),
+          ),
           const SizedBox(height: 8),
           if (!qrisConfigured)
-            const Text('Kredensial QRIS gateway belum dikonfigurasi pada server.'),
+            const Text(
+              'Kredensial QRIS gateway belum dikonfigurasi pada server.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
           if (data.qrisUrl != null) ...[
-            const SizedBox(height: 8),
-            Center(child: Image.network(data.qrisUrl!, height: 200, errorBuilder: (_, _, _) => const Icon(Icons.qr_code_2, size: 120))),
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: AppDecor.studioBox(radius: 18),
+                child: Image.network(
+                  data.qrisUrl!,
+                  height: 200,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.qr_code_2_rounded,
+                    size: 120,
+                    color: AppColors.primary,
+                  ),
+                ),
+              ),
+            ),
           ] else if (data.qrisPayload != null) ...[
             const SizedBox(height: 8),
             SelectableText('QR Payload: ${data.qrisPayload}'),
           ],
           if (data.qrisExpiredAt != null)
             Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Text('Berlaku hingga: ${data.qrisExpiredAt}', style: const TextStyle(color: Color(0xFF64748B), fontSize: 12)),
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Berlaku hingga: ${data.qrisExpiredAt}',
+                style: const TextStyle(
+                  color: AppColors.textSecondary,
+                  fontSize: 12,
+                ),
+              ),
             ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 16),
           SizedBox(
             width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: canGenerate
-                  ? () => ref.read(pembayaranProvider(pesananId).notifier).createQris(
-                        idempotencyKey: 'qris-$pesananId-${data.jumlahPercobaan}',
-                      )
-                  : null,
-              icon: const Icon(Icons.qr_code),
-              label: const Text('Buat / Perbarui QRIS'),
+            height: 48,
+            child: PressableScale(
+              enabled: canGenerate,
+              enableHaptic: true,
+              child: ElevatedButton.icon(
+                onPressed: canGenerate
+                    ? () => ref
+                        .read(pembayaranProvider(pesananId).notifier)
+                        .createQris(
+                          idempotencyKey:
+                              'qris-$pesananId-${data.jumlahPercobaan}',
+                        )
+                    : null,
+                icon: const Icon(Icons.qr_code_rounded, size: 18),
+                label: const Text(
+                  'Buat / Perbarui QRIS',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
           ),
         ],
@@ -505,45 +707,74 @@ class _RiwayatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE2E8F0)),
-      ),
+      padding: const EdgeInsets.all(18),
+      decoration: AppDecor.tile(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Riwayat Pembayaran', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-          const SizedBox(height: 8),
+          const Text(
+            'Riwayat Pembayaran',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 15.5,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
           if (riwayat.isEmpty)
-            const Text('Belum ada riwayat transaksi.')
+            const Text(
+              'Belum ada riwayat transaksi.',
+              style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            )
           else
-            ...riwayat.map((r) => Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Icon(Icons.circle, size: 8, color: Color(0xFF64748B)),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('${r.aksi} -> ${r.statusBaru} (${r.aktor})', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                            if (r.catatan != null) Text(r.catatan!, style: const TextStyle(color: Color(0xFF475569), fontSize: 12)),
-                          ],
-                        ),
+            ...riwayat.map(
+              (r) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 7),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      margin: const EdgeInsets.only(top: 5),
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                        color: AppColors.primary,
+                        shape: BoxShape.circle,
                       ),
-                    ],
-                  ),
-                )),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${r.aksi} → ${r.statusBaru} (${r.aktor})',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          if (r.catatan != null)
+                            Text(
+                              r.catatan!,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
   }
 }
-
 
 class _RefundSectionCard extends ConsumerWidget {
   final int pesananId;
@@ -565,18 +796,47 @@ class _RefundSectionCard extends ConsumerWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text('Nominal Refund: Rp ${data.nominal}', style: const TextStyle(fontWeight: FontWeight.bold)),
+              Text(
+                'Nominal Refund: Rp ${data.nominal}',
+                style: const TextStyle(fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: bankCtrl,
+                decoration: const InputDecoration(labelText: 'Nama Bank'),
+              ),
               const SizedBox(height: 10),
-              TextField(controller: bankCtrl, decoration: const InputDecoration(labelText: 'Nama Bank')),
-              TextField(controller: rekCtrl, decoration: const InputDecoration(labelText: 'Nomor Rekening')),
-              TextField(controller: namaCtrl, decoration: const InputDecoration(labelText: 'Nama Pemilik Rekening')),
-              TextField(controller: alasanCtrl, decoration: const InputDecoration(labelText: 'Alasan Pengembalian'), maxLines: 2),
+              TextField(
+                controller: rekCtrl,
+                decoration: const InputDecoration(labelText: 'Nomor Rekening'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: namaCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Nama Pemilik Rekening',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: alasanCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Alasan Pengembalian',
+                ),
+                maxLines: 2,
+              ),
             ],
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Batal')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Kirim')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Kirim'),
+          ),
         ],
       ),
     );
@@ -598,35 +858,49 @@ class _RefundSectionCard extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFFFFFBEB),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFFDE68A)),
+        color: AppColors.warningSoft,
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
             'Pembayaran Diterima Setelah Pembatalan',
-            style: TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF92400E)),
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              color: AppColors.warning,
+            ),
           ),
           const SizedBox(height: 6),
           if (rf == null) ...[
-            const Text('Pesanan sudah dibatalkan, namun pembayaran tercatat berhasil. Anda dapat mengajukan pengembalian dana manual.'),
-            const SizedBox(height: 10),
-            FilledButton(
+            const Text(
+              'Pesanan sudah dibatalkan, namun pembayaran tercatat berhasil. Anda dapat mengajukan pengembalian dana manual.',
+              style: TextStyle(fontSize: 13, color: AppColors.textPrimary),
+            ),
+            const SizedBox(height: 12),
+            ElevatedButton(
               onPressed: () => _showRefundDialog(context, ref),
               child: const Text('Ajukan Pengembalian Dana'),
             ),
           ] else ...[
-            Text('Status Refund: ${rf.status.toUpperCase()}', style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text('Rekening Tujuan: ${rf.bankTujuan} - ${rf.nomorRekening} (a.n. ${rf.atasNama})'),
+            Text(
+              'Status Refund: ${rf.status.toUpperCase()}',
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            Text(
+              'Rekening Tujuan: ${rf.bankTujuan} - ${rf.nomorRekening} (a.n. ${rf.atasNama})',
+            ),
             Text('Nominal: Rp ${rf.nominal}'),
-            if (rf.referensiTransfer != null) Text('Ref Transfer: ${rf.referensiTransfer}'),
+            if (rf.referensiTransfer != null)
+              Text('Ref Transfer: ${rf.referensiTransfer}'),
             if (rf.alasanPenolakan != null)
-              Text('Alasan Penolakan: ${rf.alasanPenolakan}', style: const TextStyle(color: Color(0xFFDC2626))),
+              Text(
+                'Alasan Penolakan: ${rf.alasanPenolakan}',
+                style: const TextStyle(color: AppColors.danger),
+              ),
             if (rf.status == 'ditolak') ...[
-              const SizedBox(height: 8),
-              FilledButton(
+              const SizedBox(height: 10),
+              ElevatedButton(
                 onPressed: () => _showRefundDialog(context, ref),
                 child: const Text('Ajukan Pengembalian Dana Ulang'),
               ),

@@ -19,6 +19,12 @@ class ApiConfig {
     defaultValue: '',
   );
 
+  /// Web Client ID Google OAuth (opsional via --dart-define=GOOGLE_SERVER_CLIENT_ID=...).
+  static const String googleServerClientId = String.fromEnvironment(
+    'GOOGLE_SERVER_CLIENT_ID',
+    defaultValue: '',
+  );
+
   static const String tokenPembeli1Statis = 'token-pembeli-atk-mart-2026';
   static const String tokenPembeli2Statis = 'token-pembeli-2-atk-mart-2026';
   static const String tokenPengelolaStatis = 'token-pengelola-atk-mart-2026';
@@ -107,6 +113,19 @@ class ApiConfig {
   ///    - Android Emulator: http://10.0.2.2:8000/api
   ///    - Windows/Desktop/lainnya: http://127.0.0.1:8000/api
   static String get baseUrl {
+    final url = _resolveBaseUrl();
+    if (kReleaseMode && !url.startsWith('https://')) {
+      throw StateError(
+        'Build release wajib memakai --dart-define=API_BASE_URL=https://...',
+      );
+    }
+    return url;
+  }
+
+  @visibleForTesting
+  static set debugBaseUrlOverride(String url) => _localBaseUrl = url;
+
+  static String _resolveBaseUrl() {
     if (_rawBaseUrl.isNotEmpty) return _rawBaseUrl;
     if (_localBaseUrl.isNotEmpty) return _localBaseUrl;
 
@@ -153,6 +172,17 @@ class ApiConfig {
     }
     return {
       'Authorization': 'Bearer $token',
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...?extra,
+    };
+  }
+
+  /// Header untuk endpoint publik: Authorization hanya dikirim jika token tersedia.
+  static Map<String, String> optionalAuthHeaders({Map<String, String>? extra}) {
+    final token = staticToken;
+    return {
+      if (token.isNotEmpty) 'Authorization': 'Bearer $token',
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       ...?extra,

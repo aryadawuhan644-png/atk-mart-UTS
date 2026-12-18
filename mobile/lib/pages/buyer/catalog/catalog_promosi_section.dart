@@ -1,10 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../api/layanan_api.dart';
 import '../../../api/models/product.dart';
+import '../../../core/image_utils.dart';
+import '../../../core/motion.dart';
+import '../../../main.dart' show SessionPengguna;
+import '../../../providers/wishlist_provider.dart';
+import '../../../theme/app_theme.dart';
+import '../../../widgets/produk_image_widget.dart';
+import '../../../widgets/skeleton.dart';
+import '../../../widgets/wishlist_heart_button.dart';
 
-class CatalogPromosiSection extends StatefulWidget {
+class CatalogPromosiSection extends ConsumerStatefulWidget {
   final void Function(Product product) onProductTap;
 
   const CatalogPromosiSection({
@@ -13,15 +22,24 @@ class CatalogPromosiSection extends StatefulWidget {
   });
 
   @override
-  State<CatalogPromosiSection> createState() => _CatalogPromosiSectionState();
+  ConsumerState<CatalogPromosiSection> createState() =>
+      _CatalogPromosiSectionState();
 }
 
-class _CatalogPromosiSectionState extends State<CatalogPromosiSection> {
+class _CatalogPromosiSectionState extends ConsumerState<CatalogPromosiSection> {
+  static const double _spotlightCardWidth = 160;
+  static const double _spotlightGap = 12;
+
   final _rupiah = NumberFormat.currency(
     locale: 'id_ID',
     symbol: 'Rp ',
     decimalDigits: 0,
   );
+  final PageController _pageController = PageController();
+  final ScrollController _spotlightScrollController = ScrollController();
+  final ValueNotifier<int> _activeSpotlightIndex = ValueNotifier<int>(0);
+
+  int _currentPage = 0;
   bool _loading = true;
   String? _error;
   List<Product> _terlaris = [];
@@ -32,7 +50,27 @@ class _CatalogPromosiSectionState extends State<CatalogPromosiSection> {
   @override
   void initState() {
     super.initState();
+    _spotlightScrollController.addListener(_onSpotlightScroll);
     _load();
+  }
+
+  @override
+  void dispose() {
+    _spotlightScrollController.removeListener(_onSpotlightScroll);
+    _spotlightScrollController.dispose();
+    _activeSpotlightIndex.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _onSpotlightScroll() {
+    if (!_spotlightScrollController.hasClients) return;
+    final offset = _spotlightScrollController.offset;
+    final step = _spotlightCardWidth + _spotlightGap;
+    final next = (offset / step).round().clamp(0, 4);
+    if (_activeSpotlightIndex.value != next) {
+      _activeSpotlightIndex.value = next;
+    }
   }
 
   Future<void> _load() async {
@@ -70,20 +108,55 @@ class _CatalogPromosiSectionState extends State<CatalogPromosiSection> {
     final nama = v['nama']?.toString() ?? kode;
     final jenis = v['jenis_diskon']?.toString() ?? 'nominal';
     final nilai = (v['nilai_diskon'] as num?)?.toInt() ?? 0;
-    final exp = v['tanggal_berakhir']?.toString().split('T').first ?? 'Selamanya';
+    final exp =
+        v['tanggal_berakhir']?.toString().split('T').first ?? 'Selamanya';
 
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text(nama),
+        title: Text(
+          nama,
+          style: const TextStyle(
+            fontWeight: FontWeight.w700,
+            color: AppColors.textPrimary,
+          ),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Kode: $kode', style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 6),
-            Text(jenis == 'persentase' ? 'Diskon: $nilai%' : 'Potongan: ${_rupiah.format(nilai)}'),
-            Text('Berlaku s/d: $exp'),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: AppColors.emeraldSoft,
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+              ),
+              child: Text(
+                'Kode: $kode',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.emerald,
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              jenis == 'persentase'
+                  ? 'Diskon: $nilai%'
+                  : 'Potongan: ${_rupiah.format(nilai)}',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Berlaku s/d: $exp',
+              style: const TextStyle(
+                fontSize: 13,
+                color: AppColors.textSecondary,
+              ),
+            ),
           ],
         ),
         actions: [
@@ -92,7 +165,7 @@ class _CatalogPromosiSectionState extends State<CatalogPromosiSection> {
             child: const Text('Tutup'),
           ),
           ElevatedButton.icon(
-            icon: const Icon(Icons.copy, size: 16),
+            icon: const Icon(Icons.copy_rounded, size: 16),
             label: const Text('Salin Kode'),
             onPressed: () {
               Clipboard.setData(ClipboardData(text: kode));
@@ -107,195 +180,660 @@ class _CatalogPromosiSectionState extends State<CatalogPromosiSection> {
     );
   }
 
-  Widget _buildProductCarousel(String title, List<Product> products) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-          child: Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+  List<Widget> _buildBannerSlides() {
+    final slides = <Widget>[];
+
+    // 0. Banner Grosir Alat Tulis & Kantor (Light Clean Navy Hero)
+    slides.add(
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        decoration: BoxDecoration(
+          color: AppColors.primary,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
-        if (products.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: Text('Belum ada produk.', style: TextStyle(color: Colors.black54)),
-          )
-        else
-          SizedBox(
-            height: 150,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: products.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) {
-                final p = products[i];
-                return InkWell(
-                  onTap: () => widget.onProductTap(p),
-                  child: Container(
-                    width: 130,
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.grey.shade200),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
                     ),
+                    decoration: BoxDecoration(
+                      color: AppColors.emerald.withValues(alpha: 0.22),
+                      borderRadius: BorderRadius.circular(AppRadius.pill),
+                    ),
+                    child: const Text(
+                      'HEMAT & PRAKTIS',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFFA7F3D0),
+                        letterSpacing: 0.6,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    'Grosir Alat Tulis & Kantor',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Beli banyak makin hemat. Pengiriman cepat area Malang.',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      height: 1.35,
+                      color: Color(0xFFCBD5E1),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.local_shipping_outlined,
+                color: Colors.white,
+                size: 26,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    // 1. Banner Promosi dari Admin (NON-KLIK)
+    for (final b in _banners) {
+      final url = resolveImageUrl(b['gambar_url']?.toString()) ?? '';
+      slides.add(
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: Container(
+            width: double.infinity,
+            color: AppColors.primary,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (url.isNotEmpty)
+                  Image.network(
+                    url,
+                    cacheWidth: 900,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                  ),
+                Container(
+                  alignment: Alignment.bottomLeft,
+                  padding: const EdgeInsets.all(18),
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.transparent, Color(0xB30B2342)],
+                    ),
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Banner Promosi',
+                        style: TextStyle(
+                          color: Color(0xFFE2E8F0),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        b['judul']?.toString() ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 17,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    // 2. Promo dan Voucher (Light Clean Emerald Card)
+    for (final v in _vouchers) {
+      final kode = v['kode']?.toString() ?? '';
+      final nama = v['nama']?.toString() ?? kode;
+      final jenis = v['jenis_diskon']?.toString() ?? 'nominal';
+      final nilai = (v['nilai_diskon'] as num?)?.toInt() ?? 0;
+      slides.add(
+        Material(
+          color: AppColors.emeraldSoft,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            onTap: () => _showVoucherDetail(v),
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                border: Border.all(
+                  color: AppColors.emerald.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Expanded(
-                          child: Container(
-                            width: double.infinity,
-                            color: Colors.grey.shade100,
-                            child: p.gambar != null && p.gambar!.isNotEmpty
-                                ? Image.network(
-                                    p.gambar!,
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) => const Icon(Icons.inventory_2_outlined),
-                                  )
-                                : const Icon(Icons.inventory_2_outlined),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.emerald,
+                            borderRadius: BorderRadius.circular(AppRadius.pill),
+                          ),
+                          child: const Text(
+                            'Promo dan Voucher',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          nama,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(p.nama, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
-                        Text(_rupiah.format(p.harga), style: const TextStyle(color: Colors.indigo, fontWeight: FontWeight.bold, fontSize: 12)),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                          ),
+                          child: Text(
+                            '$kode • ${jenis == 'persentase' ? 'Diskon $nilai%' : 'Potongan ${_rupiah.format(nilai)}'}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppColors.emerald,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ),
-                );
-              },
+                  const SizedBox(width: 10),
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: const BoxDecoration(
+                      color: AppColors.surface,
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.local_offer_outlined,
+                      color: AppColors.emerald,
+                      size: 24,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
-      ],
+        ),
+      );
+    }
+
+    // 3. Produk Terbaru (1 produk unggulan tampil sebagai banner promosi Light Clean)
+    if (_terbaru.isNotEmpty) {
+      slides.add(
+        _buildFeaturedBanner(
+          badge: 'Produk Terbaru',
+          product: _terbaru.first,
+          surfaceColor: AppColors.primarySoft,
+          badgeColor: AppColors.primary,
+        ),
+      );
+    }
+
+    // 4. Produk Terlaris (1 produk unggulan tampil sebagai banner promosi Light Clean)
+    if (_terlaris.isNotEmpty) {
+      slides.add(
+        _buildFeaturedBanner(
+          badge: 'Produk Terlaris',
+          product: _terlaris.first,
+          surfaceColor: AppColors.emeraldSoft,
+          badgeColor: AppColors.emerald,
+        ),
+      );
+    }
+
+    return slides;
+  }
+
+  Widget _buildFeaturedBanner({
+    required String badge,
+    required Product product,
+    required Color surfaceColor,
+    required Color badgeColor,
+  }) {
+    return Material(
+      color: surfaceColor,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: () => widget.onProductTap(product),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: badgeColor.withValues(alpha: 0.16)),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: badgeColor,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      product.nama,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15.5,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _rupiah.format(product.harga),
+                      style: TextStyle(
+                        color: badgeColor,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: AppDecor.softShadow,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ProdukImageWidget(
+                  imageUrl: product.gambar,
+                  width: 96,
+                  height: 96,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
+  }
+
+  Future<void> _toggleWishlist(Product product) async {
+    if (!SessionPengguna.isLoggedIn) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Silakan masuk untuk menggunakan wishlist'),
+        ),
+      );
+      return;
+    }
+    await ref.read(wishlistProvider.notifier).toggle(product);
   }
 
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return const Padding(
-        padding: EdgeInsets.all(16),
-        child: Center(child: CircularProgressIndicator()),
-      );
-    }
-    if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
+        padding: EdgeInsets.only(top: 12, bottom: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: Text(_error!, style: const TextStyle(color: Colors.red))),
-            TextButton(onPressed: _load, child: const Text('Coba Lagi')),
+            BannerSkeleton(height: 168),
+            SizedBox(height: 18),
+            SpotlightSkeleton(height: 215),
           ],
         ),
       );
     }
+    if (_error != null) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: AppDecor.card(color: AppColors.dangerSoft),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.cloud_off_rounded,
+                size: 18,
+                color: AppColors.danger,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  _error!,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.danger,
+                  ),
+                ),
+              ),
+              TextButton(
+                onPressed: _load,
+                child: const Text('Coba Lagi'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final slides = _buildBannerSlides();
+    final spotlight = _terlaris.take(5).toList();
+    final wishlistState = ref.watch(wishlistProvider);
+    final dotDuration = MotionConstants.getDuration(
+      context,
+      MotionConstants.fast,
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // 1. Banner Promosi (NON-KLIK)
-        if (_banners.isNotEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Text('Banner Promosi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+        // 1. Full-width Banner Carousel
+        if (slides.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: SizedBox(
+              height: 168,
+              child: PageView.builder(
+                controller: _pageController,
+                itemCount: slides.length,
+                onPageChanged: (idx) => setState(() => _currentPage = idx),
+                itemBuilder: (_, i) => slides[i],
+              ),
+            ),
+          ),
+          if (slides.length > 1)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: List.generate(slides.length, (i) {
+                final active = i == _currentPage;
+                return AnimatedContainer(
+                  duration: dotDuration,
+                  curve: MotionConstants.easeOutCubic,
+                  margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+                  width: active ? 18 : 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: active ? AppColors.primary : AppColors.border,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                );
+              }),
+            ),
+        ],
+
+        // 2. Spotlight Produk Terlaris (horizontal swipe + scale ringan kartu aktif)
+        if (spotlight.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Spotlight',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.emeraldSoft,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: const Text(
+                    'Terlaris',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.emerald,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           SizedBox(
-            height: 130,
+            height: 224,
             child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              controller: _spotlightScrollController,
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
               scrollDirection: Axis.horizontal,
-              itemCount: _banners.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) {
-                final b = _banners[i];
-                final url = b['gambar_url']?.toString() ?? '';
-                return ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    width: 260,
-                    color: Colors.indigo.shade50,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (url.isNotEmpty)
-                          Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
-                        Container(
-                          alignment: Alignment.bottomLeft,
-                          padding: const EdgeInsets.all(10),
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Colors.black54],
-                            ),
-                          ),
-                          child: Text(
-                            b['judul']?.toString() ?? '',
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                          ),
-                        ),
-                      ],
-                    ),
+              itemCount: spotlight.length,
+              separatorBuilder: (_, _) =>
+                  const SizedBox(width: _spotlightGap),
+              itemBuilder: (context, i) {
+                final p = spotlight[i];
+                final isWishlisted = wishlistState.containsProduct(p.id);
+                return ValueListenableBuilder<int>(
+                  valueListenable: _activeSpotlightIndex,
+                  builder: (context, activeIdx, child) {
+                    final isActive = i == activeIdx;
+                    return AnimatedScale(
+                      scale: isActive ? 1.0 : 0.95,
+                      duration: MotionConstants.getDuration(
+                        context,
+                        MotionConstants.normal,
+                      ),
+                      curve: MotionConstants.easeOutCubic,
+                      child: child,
+                    );
+                  },
+                  child: _SpotlightProductCard(
+                    width: _spotlightCardWidth,
+                    product: p,
+                    imageUrl: p.gambar ?? '',
+                    formattedPrice: _rupiah.format(p.harga),
+                    isWishlisted: isWishlisted,
+                    onTap: () => widget.onProductTap(p),
+                    onToggleWishlist: () => _toggleWishlist(p),
                   ),
                 );
               },
             ),
           ),
         ],
-
-        // 2. Promo dan Voucher
-        if (_vouchers.isNotEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Text('Promo dan Voucher', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-          ),
-          SizedBox(
-            height: 100,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: _vouchers.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 10),
-              itemBuilder: (_, i) {
-                final v = _vouchers[i];
-                final kode = v['kode']?.toString() ?? '';
-                final jenis = v['jenis_diskon']?.toString() ?? 'nominal';
-                final nilai = (v['nilai_diskon'] as num?)?.toInt() ?? 0;
-                return InkWell(
-                  onTap: () => _showVoucherDetail(v),
-                  child: Container(
-                    width: 190,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Colors.amber.shade50,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.amber.shade200),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(kode, style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.deepOrange)),
-                        const SizedBox(height: 4),
-                        Text(
-                          jenis == 'persentase' ? 'Diskon $nilai%' : 'Potongan ${_rupiah.format(nilai)}',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-
-        // 3. Produk Terlaris
-        _buildProductCarousel('Produk Terlaris', _terlaris),
-
-        // 4. Produk Terbaru
-        _buildProductCarousel('Produk Terbaru', _terbaru),
       ],
+    );
+  }
+}
+
+/// Kartu Spotlight terpisah dengan gambar produk sedikit menonjol di bagian atas.
+class _SpotlightProductCard extends StatelessWidget {
+  const _SpotlightProductCard({
+    required this.width,
+    required this.product,
+    required this.imageUrl,
+    required this.formattedPrice,
+    required this.isWishlisted,
+    required this.onTap,
+    required this.onToggleWishlist,
+  });
+
+  final double width;
+  final Product product;
+  final String imageUrl;
+  final String formattedPrice;
+  final bool isWishlisted;
+  final VoidCallback onTap;
+  final VoidCallback onToggleWishlist;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: SizedBox(
+        width: width,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            // Base Light Clean Card
+            Container(
+              width: width,
+              decoration: AppDecor.card(shadow: true),
+              padding: const EdgeInsets.fromLTRB(10, 108, 10, 10),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    product.nama,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                      height: 1.25,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          formattedPrice,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13.5,
+                          ),
+                        ),
+                      ),
+                      WishlistHeartButton(
+                        isWishlisted: isWishlisted,
+                        onTap: onToggleWishlist,
+                        size: 17,
+                        withSurface: false,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // Slightly popped-out product image container
+            Positioned(
+              top: -10,
+              left: 10,
+              right: 10,
+              height: 112,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.background,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: AppDecor.softShadow,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: ProdukImageWidget(
+                  imageUrl: imageUrl.isNotEmpty ? imageUrl : null,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

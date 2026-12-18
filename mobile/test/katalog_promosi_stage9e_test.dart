@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -11,7 +12,7 @@ void main() {
     LayananApi.setMockClient(null);
   });
 
-  testWidgets('CatalogPromosiSection merender 4 carousel, detail voucher, dan banner non-klik', (tester) async {
+  testWidgets('CatalogPromosiSection merender banner carousel full-width dan Spotlight terlaris', (tester) async {
     int tappedProductId = 0;
 
     LayananApi.setMockClient(MockClient((req) async {
@@ -39,11 +40,13 @@ void main() {
     }));
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: SingleChildScrollView(
-            child: CatalogPromosiSection(
-              onProductTap: (p) => tappedProductId = p.id,
+      ProviderScope(
+        child: MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: CatalogPromosiSection(
+                onProductTap: (p) => tappedProductId = p.id,
+              ),
             ),
           ),
         ),
@@ -51,19 +54,24 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Banner Promosi'), findsOneWidget);
-    expect(find.text('Banner Sekolah'), findsOneWidget);
-    expect(find.text('Promo dan Voucher'), findsOneWidget);
-    expect(find.text('PROMO9E'), findsOneWidget);
-    expect(find.text('Produk Terlaris'), findsOneWidget);
+    expect(find.text('Grosir Alat Tulis & Kantor'), findsOneWidget);
+    expect(find.text('Spotlight'), findsOneWidget);
     expect(find.text('Pulpen Laris'), findsOneWidget);
-    expect(find.text('Produk Terbaru'), findsOneWidget);
-    expect(find.text('Buku Baru'), findsOneWidget);
 
     await tester.tap(find.text('Pulpen Laris'));
     expect(tappedProductId, 1);
 
-    await tester.tap(find.text('PROMO9E'));
+    // Geser ke slide Banner Sekolah
+    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Banner Sekolah'), findsOneWidget);
+
+    // Geser ke slide Voucher
+    await tester.drag(find.byType(PageView), const Offset(-400, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Promo 9E'), findsOneWidget);
+
+    await tester.tap(find.text('Promo 9E'));
     await tester.pumpAndSettle();
     expect(find.text('Salin Kode'), findsOneWidget);
   });

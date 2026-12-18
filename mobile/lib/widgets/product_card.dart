@@ -4,6 +4,8 @@
 import 'package:flutter/material.dart';
 
 import '../api/models/product.dart';
+import '../core/motion.dart';
+import '../theme/app_theme.dart';
 import 'produk_image_widget.dart';
 
 String _formatRupiah(int nominal) {
@@ -41,204 +43,181 @@ class ProductCard extends StatelessWidget {
         product.stok > 0 &&
         product.stok <= 3;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x06000000),
-            blurRadius: 8,
-            offset: Offset(0, 2),
-          ),
-        ],
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // ── Image Showcase Container ──────────────────────────
-                AspectRatio(
-                  aspectRatio: 1.05,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Container(
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF8FAFC),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: ProdukImageWidget(
-                          imageUrl: product.gambar,
-                          borderRadius: BorderRadius.circular(10),
-                          heroTag: 'product-img-${product.id}',
-                        ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Editorial Studio Image Box (tanpa bingkai luar kaku) ─────
+            AspectRatio(
+              aspectRatio: 1.0,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  Container(
+                    decoration: AppDecor.studioBox(radius: 18),
+                    clipBehavior: Clip.antiAlias,
+                    child: ProdukImageWidget(
+                      imageUrl: product.gambar,
+                      borderRadius: BorderRadius.circular(18),
+                      heroTag: 'product-img-${product.id}',
+                    ),
+                  ),
+                  if (isLowStock || !_canBuy)
+                    Positioned(
+                      top: 8,
+                      left: 8,
+                      child: _ProductStatusBadge(
+                        label: !_canBuy
+                            ? (product.tersedia ? 'Stok Habis' : 'Nonaktif')
+                            : 'Sisa ${product.stok}',
+                        color: AppColors.danger,
+                        isSoft: true,
                       ),
-                      // Stock / Pre-Order Badge
-                      if (isLowStock || !_canBuy)
-                        Positioned(
-                          top: 6,
-                          right: 6,
-                          child: _ProductStatusBadge(
-                            label: !_canBuy
-                                ? (product.tersedia
-                                      ? 'Stok Habis'
-                                      : 'Nonaktif')
-                                : 'Sisa ${product.stok}',
-                            color: const Color(0xFFB91C1C),
-                            isSoft: true,
-                          ),
-                        )
-                      else if (product.preOrder)
-                        const Positioned(
-                          top: 6,
-                          left: 6,
-                          child: _ProductStatusBadge(
-                            label: 'Pre-Order',
-                            color: Color(0xFFB45309),
-                            isSoft: true,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
+                    )
+                  else if (product.preOrder)
+                    const Positioned(
+                      top: 8,
+                      left: 8,
+                      child: _ProductStatusBadge(
+                        label: 'Pre-Order',
+                        color: AppColors.warning,
+                        isSoft: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
 
-                // ── Category tag ──────────────────────────────────────
-                Text(
-                  product.kategori.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 9.5,
-                    letterSpacing: 0.4,
-                    fontWeight: FontWeight.w600,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-                const SizedBox(height: 2),
+            // ── Product Name ─────────────────────────────────────────────
+            Text(
+              product.nama,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 13.5,
+                height: 1.25,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 3),
 
-                // ── Product Name ──────────────────────────────────────
-                SizedBox(
-                  height: 34,
+            // ── Category / Wholesale metadata ────────────────────────────
+            Row(
+              children: [
+                Flexible(
                   child: Text(
-                    product.nama,
-                    maxLines: 2,
+                    product.kategori,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                      fontSize: 13,
-                      height: 1.25,
-                      fontWeight: FontWeight.w600,
-                      color: Color(0xFF172033),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.textSecondary,
                     ),
                   ),
                 ),
-
-                // ── Wholesale badge if available ──────────────────────
                 if (product.hargaGrosir.isNotEmpty) ...[
-                  const SizedBox(height: 3),
+                  const SizedBox(width: 6),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFEAF0F7),
-                      borderRadius: BorderRadius.circular(4),
+                      color: AppColors.emeraldSoft,
+                      borderRadius: BorderRadius.circular(6),
                     ),
                     child: Text(
                       _wholesalePriceLabel,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 9,
+                        fontSize: 9.5,
                         fontWeight: FontWeight.w700,
-                        color: Color(0xFF0B2342),
+                        color: AppColors.emerald,
                       ),
                     ),
                   ),
                 ],
+              ],
+            ),
 
-                const Spacer(),
+            const Spacer(),
 
-                // ── Bottom Row: Price & Compact Action Button ─────────
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    // Price column
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (isDiscounted)
-                            Text(
-                              _formatRupiah(originalPrice!),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 10.5,
-                                color: Color(0xFF94A3B8),
-                                decoration: TextDecoration.lineThrough,
-                              ),
-                            ),
-                          Text(
-                            _formatRupiah(product.harga),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF0B2342),
-                              letterSpacing: -0.3,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    // Add button (sleek 34x34)
-                    SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: Material(
-                        color: _canBuy
-                            ? (isAdded
-                                ? const Color(0xFF16754B)
-                                : const Color(0xFF0B2342))
-                            : const Color(0xFFE5E7EB),
-                        borderRadius: BorderRadius.circular(10),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(10),
-                          onTap: _canBuy ? onAdd : null,
-                          child: Center(
-                            child: Icon(
-                              _canBuy
-                                  ? (isAdded
-                                        ? Icons.check_rounded
-                                        : Icons.add_shopping_cart_rounded)
-                                  : Icons.remove_shopping_cart_outlined,
-                              size: 17,
-                              color: _canBuy
-                                  ? Colors.white
-                                  : const Color(0xFF9CA3AF),
-                            ),
+            // ── Bottom Row: Bold Price & Tactile Add Button ──────────────
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (isDiscounted)
+                        Text(
+                          _formatRupiah(originalPrice!),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.textSecondary,
+                            decoration: TextDecoration.lineThrough,
                           ),
                         ),
+                      Text(
+                        _formatRupiah(product.harga),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primary,
+                          letterSpacing: -0.3,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                PressableScale(
+                  enabled: _canBuy,
+                  enableHaptic: true,
+                  onPressed: _canBuy ? onAdd : null,
+                  child: AnimatedContainer(
+                    duration: MotionConstants.getDuration(
+                      context,
+                      MotionConstants.fast,
+                    ),
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: _canBuy
+                          ? (isAdded ? AppColors.emerald : AppColors.primary)
+                          : AppColors.studio,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Icon(
+                        _canBuy
+                            ? (isAdded
+                                  ? Icons.check_rounded
+                                  : Icons.add_rounded)
+                            : Icons.block_rounded,
+                        size: 18,
+                        color:
+                            _canBuy ? Colors.white : AppColors.textSecondary,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ],
             ),
-          ),
+          ],
         ),
       ),
     );

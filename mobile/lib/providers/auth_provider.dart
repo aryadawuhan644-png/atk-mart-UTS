@@ -10,11 +10,18 @@ import '../core/connectivity_state.dart';
 import '../core/offline_cache.dart';
 import '../main.dart' show DemoAccount, SessionPengguna, formatAppErrorMessage;
 import '../services/fcm_service.dart';
+import '../services/google_auth_service.dart';
 import 'alamat_provider.dart';
 import 'cart_provider.dart';
 import 'checkout_provider.dart';
 import 'notification_provider.dart';
 import 'orders_provider.dart';
+import 'admin_orders_provider.dart';
+import 'admin_products_provider.dart';
+import 'pembayaran_provider.dart';
+import 'wishlist_provider.dart';
+import '../core/app_navigator.dart';
+import '../pages/auth/login_page.dart';
 
 class AuthUser {
   final int id;
@@ -105,7 +112,35 @@ class AuthNotifier extends Notifier<AuthState> {
   final TokenStorage _storage = const TokenStorage();
 
   @override
-  AuthState build() => const AuthState();
+  AuthState build() {
+    LayananApi.onUnauthorized = _handleSessionExpired;
+    ref.onDispose(() {
+      if (LayananApi.onUnauthorized == _handleSessionExpired) {
+        LayananApi.onUnauthorized = null;
+      }
+    });
+    return const AuthState();
+  }
+
+  bool _sessionExpiring = false;
+  bool _isLoggingOut = false;
+
+  /// Token ditolak server (401) saat sesi aktif: bersihkan sesi lalu kembali ke login.
+  Future<void> _handleSessionExpired() async {
+    if (_sessionExpiring || _isLoggingOut) return;
+    try {
+      if (state.user == null) return;
+      _sessionExpiring = true;
+      await logout();
+      appNavigatorKey.currentState?.pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const LoginPage()),
+        (route) => false,
+      );
+    } catch (_) {
+    } finally {
+      _sessionExpiring = false;
+    }
+  }
 
   void _applySession(AuthUser user, String token) {
     OfflineCache.setActiveUserScope(user.id.toString());
@@ -203,6 +238,47 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  Future<AuthUser> loginWithGoogle() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final idToken = await ref
+          .read(googleAuthServiceProvider)
+          .signInAndGetIdToken();
+      final data = await _api.loginWithGoogle(idToken: idToken);
+      final token = (data['token'] as String?) ?? '';
+      final user = AuthUser.fromApiData(data);
+
+      await OfflineCache.saveLastSessionProfile(data);
+      await _storage.saveToken(token);
+      _applySession(user, token);
+
+      ref.invalidate(pesananSayaProvider);
+      ref.invalidate(riwayatPesananProvider);
+      ref.invalidate(alamatProvider);
+      ref.invalidate(checkoutProvider);
+      ref.read(notificationProvider.notifier).reset();
+      ref.read(notificationProvider.notifier).refreshUnreadCount();
+      unawaited(ref.read(fcmServiceProvider).syncTokenOnAuthenticated());
+
+      if (!user.role.contains('pengelola')) {
+        await ref.read(cartProvider.notifier).loadKeranjang();
+      }
+      return user;
+    } on GoogleSignInCanceledException {
+      state = state.copyWith(isLoading: false, clearError: true);
+      rethrow;
+    } catch (e) {
+      final msg = (e is NetworkException || e is RequestTimeoutException)
+          ? 'Tidak dapat masuk dengan Google karena koneksi bermasalah. Periksa internet Anda.'
+          : formatAppErrorMessage(e);
+      state = state.copyWith(isLoading: false, error: msg);
+      if (e is NetworkException || e is RequestTimeoutException) {
+        throw NetworkException(msg);
+      }
+      rethrow;
+    }
+  }
+
   Future<AuthUser> register({
     required String name,
     required String email,
@@ -236,11 +312,16 @@ class AuthNotifier extends Notifier<AuthState> {
   }
 
   Future<void> logout() async {
+    if (_isLoggingOut) return;
+    _isLoggingOut = true;
     final loggedOutUserId =
         state.user?.id.toString() ?? OfflineCache.activeUserScope;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       await ref.read(fcmServiceProvider).onLogout();
+    } catch (_) {}
+    try {
+      await ref.read(googleAuthServiceProvider).signOut();
     } catch (_) {}
     try {
       await _api.logout();
@@ -257,12 +338,18 @@ class AuthNotifier extends Notifier<AuthState> {
       ApiConfig.clearDemoSession();
       SessionPengguna.logout();
       ref.read(cartProvider.notifier).reset();
+      ref.invalidate(wishlistProvider);
+      ref.invalidate(pembayaranProvider);
+      ref.invalidate(adminPembayaranProvider);
+      ref.invalidate(kelolaPesananProvider);
+      ref.invalidate(kelolaProdukProvider);
       ref.read(notificationProvider.notifier).reset();
       ref.invalidate(pesananSayaProvider);
       ref.invalidate(riwayatPesananProvider);
       ref.invalidate(alamatProvider);
       ref.invalidate(checkoutProvider);
       state = const AuthState(isLoading: false, isInitialized: true);
+      _isLoggingOut = false;
     }
   }
 }

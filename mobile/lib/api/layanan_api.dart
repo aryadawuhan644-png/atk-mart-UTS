@@ -289,6 +289,9 @@ class LayananApi {
     }
   }
 
+  /// Dipanggil saat server menjawab 401; dipasang oleh AuthNotifier untuk logout otomatis.
+  static void Function()? onUnauthorized;
+
   /// Execute [fn], parse the Laravel envelope, return [data] via [parser].
   Future<T> _request<T>(
     Future<http.Response> Function() fn,
@@ -333,6 +336,7 @@ class LayananApi {
 
     switch (httpCode) {
       case 401:
+        onUnauthorized?.call();
         throw UnauthorizedException(
           env.message.isNotEmpty ? env.message : 'Sesi tidak sah. Token autentikasi tidak valid atau belum diatur.',
         );
@@ -377,11 +381,11 @@ class LayananApi {
     if (kategori != null && kategori.isNotEmpty) query['kategori'] = kategori;
     if (perPage != null) query['per_page'] = '$perPage';
 
-    final cacheKey = 'produk___';
+    final cacheKey = 'produk_${cari ?? ''}_${kategori ?? ''}_${perPage ?? ''}';
     return _requestWithCache(
       () => _client.get(
         _uri('/produk', query),
-        headers: ApiConfig.defaultHeaders(),
+        headers: ApiConfig.optionalAuthHeaders(),
       ),
       (data) => (data as List)
           .map((e) => Product.fromJson(e as Map<String, dynamic>))
@@ -402,11 +406,11 @@ class LayananApi {
       query['kategori'] = kategori;
     }
 
-    final cacheKey = 'produk_page____';
+    final cacheKey = 'produk_page_${page}_${perPage}_${cari ?? ''}_${kategori ?? ''}';
     return _requestResponseWithCache(
       () => _client.get(
         _uri('/produk', query),
-        headers: ApiConfig.defaultHeaders(),
+        headers: ApiConfig.optionalAuthHeaders(),
       ),
       (body) {
         final products = (body['data'] as List)
@@ -439,7 +443,7 @@ class LayananApi {
   // 2. GET /produk/{id}
   // ---------------------------------------------------------------------------
   Future<Product> fetchProdukDetail(int id) => _requestWithCache(
-    () => _client.get(_uri('/produk/$id'), headers: ApiConfig.defaultHeaders()),
+    () => _client.get(_uri('/produk/$id'), headers: ApiConfig.optionalAuthHeaders()),
     (data) => Product.fromJson(data as Map<String, dynamic>),
     cacheKey: 'produk_detail_$id',
   );
@@ -628,7 +632,7 @@ class LayananApi {
   Future<KurirData> fetchKurir() => _deduplicatedRequest(
     'GET:/kurir',
     () => _request(
-      () => _client.get(_uri('/kurir'), headers: ApiConfig.defaultHeaders()),
+      () => _client.get(_uri('/kurir'), headers: ApiConfig.optionalAuthHeaders()),
       (data) => KurirData.fromJson(data as Map<String, dynamic>),
     ),
   );
@@ -636,7 +640,7 @@ class LayananApi {
   Future<KurirByWilayahData> fetchKurirByWilayah(int wilayahId) => _request(
     () => _client.get(
       _uri('/kurir', {'wilayah_id': wilayahId.toString()}),
-      headers: ApiConfig.defaultHeaders(),
+      headers: ApiConfig.optionalAuthHeaders(),
     ),
     (data) => KurirByWilayahData.fromJson(data as Map<String, dynamic>),
   );
@@ -895,6 +899,19 @@ class LayananApi {
     ),
     (data) => data as Map<String, dynamic>,
   );
+
+  Future<Map<String, dynamic>> loginWithGoogle({required String idToken}) =>
+      _request(
+        () => _client.post(
+          _uri('/auth/google'),
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'id_token': idToken}),
+        ),
+        (data) => data as Map<String, dynamic>,
+      );
 
   Future<void> logout() => _request(
     () => _client.post(
@@ -1229,6 +1246,20 @@ class LayananApi {
       ),
       (data) => (data as List<dynamic>)
           .map((item) => Product.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  static Future<List<String>> ambilDaftarKategori() async {
+    final api = LayananApi();
+    return api._request<List<String>>(
+      () => api._client.get(
+        api._uri('/kategori'),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => (data as List<dynamic>)
+          .map((item) => (item as Map<String, dynamic>)['nama']?.toString() ?? '')
+          .where((nama) => nama.trim().isNotEmpty)
           .toList(),
     );
   }

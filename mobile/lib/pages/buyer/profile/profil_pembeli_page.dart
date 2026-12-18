@@ -2,12 +2,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/motion.dart';
 import '../../../main.dart' show SessionPengguna, AlamatTersimpan;
 import '../../../providers/alamat_provider.dart';
 import '../../../providers/auth_provider.dart';
-import 'alamat_list_page.dart';
+import '../../../theme/app_theme.dart';
 import '../../auth/login_page.dart';
 import '../../auth/register_page.dart';
+import '../../notifications/notification_list_page.dart';
+import '../voucher/voucher_history_page.dart';
+import '../voucher/voucher_list_page.dart';
+import '../wishlist/wishlist_page.dart';
+import 'alamat_list_page.dart';
 
 class ProfilPembeliPage extends ConsumerWidget {
   const ProfilPembeliPage({super.key});
@@ -27,7 +33,7 @@ class ProfilPembeliPage extends ConsumerWidget {
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFFB91C1C),
+              backgroundColor: AppColors.danger,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.pop(ctx, true),
@@ -58,95 +64,111 @@ class ProfilPembeliPage extends ConsumerWidget {
 
     if (user == null && account == null) {
       return Scaffold(
+        backgroundColor: AppColors.surface,
         appBar: AppBar(
+          backgroundColor: AppColors.surface,
           automaticallyImplyLeading: false,
           title: const Text(
             'Profil',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
         ),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
             child: Padding(
-              padding: const EdgeInsets.all(24),
+              padding: const EdgeInsets.all(28),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    width: 68,
-                    height: 68,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEAF0F7),
-                      borderRadius: BorderRadius.circular(20),
+                    width: 76,
+                    height: 76,
+                    decoration: const BoxDecoration(
+                      color: AppColors.studio,
+                      shape: BoxShape.circle,
                     ),
                     child: const Icon(
                       Icons.person_outline_rounded,
                       size: 36,
-                      color: Color(0xFF0B2342),
+                      color: AppColors.primary,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   const Text(
                     'Belum Masuk Akun',
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: 20,
                       fontWeight: FontWeight.w800,
-                      color: Color(0xFF172033),
+                      color: AppColors.textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 8),
                   const Text(
                     'Masuk atau daftar untuk menyimpan keranjang belanja, melakukan checkout, dan memantau pesanan Anda.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      fontSize: 13,
-                      color: Color(0xFF6B7280),
-                      height: 1.4,
+                      fontSize: 13.5,
+                      color: AppColors.textSecondary,
+                      height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 28),
                   SizedBox(
                     width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => const LoginPage(returnOnSuccess: true),
+                    height: 52,
+                    child: PressableScale(
+                      enableHaptic: true,
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (_) =>
+                                  const LoginPage(returnOnSuccess: true),
+                            ),
+                          );
+                        },
+                        child: const Text(
+                          'Masuk',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
                           ),
-                        );
-                      },
-                      child: const Text(
-                        'Masuk',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   SizedBox(
                     width: double.infinity,
-                    height: 48,
+                    height: 50,
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF0B2342),
-                        side: const BorderSide(color: Color(0xFF0B2342)),
+                        foregroundColor: AppColors.primary,
+                        side: const BorderSide(
+                          color: AppColors.primary,
+                          width: 1.3,
+                        ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
                         ),
                       ),
                       onPressed: () {
                         Navigator.push(
                           context,
                           MaterialPageRoute(
-                            builder: (_) => const RegisterPage(returnOnSuccess: true),
+                            builder: (_) =>
+                                const RegisterPage(returnOnSuccess: true),
                           ),
                         );
                       },
                       child: const Text(
                         'Daftar Akun Baru',
-                        style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
                     ),
                   ),
@@ -161,129 +183,150 @@ class ProfilPembeliPage extends ConsumerWidget {
     final displayName = user?.name ?? account!.nama;
     final displayEmail = user?.email ?? account!.subNama;
     final displayRole = (user?.role ?? account!.role).toUpperCase();
-    final displayPelanggan = user?.pelangganNama ?? account!.namaPelanggan;
     final displayPelangganId = user != null
         ? (user.pelangganId > 0 ? 'PLG-${user.pelangganId}' : '-')
         : account!.idPelanggan;
+    final initial = displayName.trim().isNotEmpty
+        ? displayName.trim()[0].toUpperCase()
+        : 'P';
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
+        backgroundColor: AppColors.background,
         automaticallyImplyLeading: false,
         title: const Text(
-          'Profil',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+          'Profil Saya',
+          style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800),
         ),
       ),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 680),
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 8),
-                CircleAvatar(
-                  radius: 40,
-                  backgroundColor: const Color(0xFF0B2342).withValues(alpha: 0.1),
-                  child: const Icon(
-                    Icons.person_rounded,
-                    size: 42,
-                    color: Color(0xFF0B2342),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        displayName,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF172033),
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEAF0F7),
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: const Color(0xFFBDD5ED)),
-                      ),
-                      child: Text(
-                        displayRole,
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF0B2342),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  displayEmail,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-                const SizedBox(height: 24),
+                // 1. Editorial Identity Header Tile
                 Container(
-                  width: double.infinity,
                   padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
-                  ),
-                  child: Column(
+                  decoration: AppDecor.tile(),
+                  child: Row(
                     children: [
-                      _infoRow(
-                        icon: Icons.person_outline_rounded,
-                        label: 'Nama Pelanggan',
-                        value: displayPelanggan,
+                      Stack(
+                        children: [
+                          Container(
+                            width: 64,
+                            height: 64,
+                            decoration: const BoxDecoration(
+                              color: AppColors.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              initial,
+                              style: const TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              width: 18,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: AppColors.emerald,
+                                shape: BoxShape.circle,
+                                border:
+                                    Border.all(color: Colors.white, width: 2.5),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Divider(
-                          height: 1,
-                          thickness: 0.8,
-                          color: Color(0xFFE5E7EB),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    displayName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2.5,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.emeraldSoft,
+                                    borderRadius:
+                                        BorderRadius.circular(AppRadius.pill),
+                                  ),
+                                  child: Text(
+                                    displayRole,
+                                    style: const TextStyle(
+                                      fontSize: 9.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: AppColors.emerald,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              displayEmail,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'ID Pelanggan: $displayPelangganId',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ],
                         ),
-                      ),
-                      _infoRow(
-                        icon: Icons.tag_rounded,
-                        label: 'ID Pelanggan',
-                        value: displayPelangganId,
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
+
+                // 2. Primary Address Preview Tile
                 Consumer(
                   builder: (context, ref, _) {
                     final alamatList = ref.watch(alamatProvider).value ?? [];
-                    final utama = alamatList.where((a) => a.isDefault).firstOrNull ??
-                        (alamatList.isNotEmpty ? alamatList.first : null);
+                    final utama =
+                        alamatList.where((a) => a.isDefault).firstOrNull ??
+                            (alamatList.isNotEmpty ? alamatList.first : null);
                     return Container(
-                      width: double.infinity,
                       padding: const EdgeInsets.all(18),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
-                      ),
+                      decoration: AppDecor.tile(),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -293,120 +336,182 @@ class ProfilPembeliPage extends ConsumerWidget {
                               const Text(
                                 'Alamat Pengiriman Utama',
                                 style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: Color(0xFF172033),
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.textPrimary,
                                 ),
                               ),
-                              TextButton(
-                                onPressed: () => Navigator.push(
+                              GestureDetector(
+                                onTap: () => AppNav.push(
                                   context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const AlamatListPage(),
+                                  const AlamatListPage(),
+                                ),
+                                child: const Text(
+                                  'Kelola Alamat',
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.primary,
                                   ),
                                 ),
-                                child: const Text('Kelola Alamat'),
                               ),
                             ],
                           ),
+                          const SizedBox(height: 10),
                           if (utama == null)
                             const Text(
                               'Belum ada alamat utama tersimpan.',
-                              style: TextStyle(fontSize: 12.5, color: Color(0xFF6B7280)),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
                             )
-                          else ...[
-                            Text(
-                              '${utama.label} · ${utama.namaPenerima}',
-                              style: const TextStyle(
-                                fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: Color(0xFF0B2342),
-                              ),
+                          else
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 38,
+                                  height: 38,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.studio,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: const Icon(
+                                    Icons.location_on_rounded,
+                                    size: 18,
+                                    color: AppColors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${utama.label} · ${utama.namaPenerima}',
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: AppColors.textPrimary,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${utama.alamatLengkap}, ${utama.kecamatan}, ${utama.kota}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.textSecondary,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            Text(
-                              '${utama.alamatLengkap}, ${utama.kecamatan}, ${utama.kota}',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                color: Color(0xFF6B7280),
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     );
                   },
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 18),
+
+                // 3. Clean Menu Hub (Wishlist, Voucher, Riwayat Voucher, Notifikasi)
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: const Color(0xFFE5E7EB), width: 1),
-                  ),
+                  decoration: AppDecor.tile(),
+                  clipBehavior: Clip.antiAlias,
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Informasi Layanan Toko',
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF172033),
-                        ),
+                      _ProfileMenuTile(
+                        icon: Icons.favorite_border_rounded,
+                        title: 'Produk Favorit (Wishlist)',
+                        subtitle: 'Lihat koleksi produk yang Anda simpan',
+                        onTap: () => AppNav.push(context, const WishlistPage()),
                       ),
-                      const SizedBox(height: 12),
-                      _infoRow(
-                        icon: Icons.storefront_rounded,
-                        label: 'Lokasi Toko',
-                        value: 'Sukun, Kota Malang, Jawa Timur',
+                      const Divider(height: 1, color: AppColors.border),
+                      _ProfileMenuTile(
+                        icon: Icons.local_offer_outlined,
+                        title: 'Voucher & Kode Promo',
+                        subtitle: 'Salin kode diskon belanja aktif',
+                        onTap: () =>
+                            AppNav.push(context, const VoucherListPage()),
                       ),
-                      const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 10),
-                        child: Divider(
-                          height: 1,
-                          thickness: 0.8,
-                          color: Color(0xFFE5E7EB),
-                        ),
+                      const Divider(height: 1, color: AppColors.border),
+                      _ProfileMenuTile(
+                        icon: Icons.confirmation_number_outlined,
+                        title: 'Riwayat Penggunaan Voucher',
+                        subtitle: 'Pantau voucher tersedia & terpakai',
+                        onTap: () =>
+                            AppNav.push(context, const VoucherHistoryPage()),
                       ),
-                      _infoRow(
-                        icon: Icons.verified_outlined,
-                        label: 'Harga Grosir & Pengiriman',
-                        value: 'Tersedia tier grosir server & kurir lokal Malang',
+                      const Divider(height: 1, color: AppColors.border),
+                      _ProfileMenuTile(
+                        icon: Icons.notifications_none_rounded,
+                        title: 'Pusat Notifikasi',
+                        subtitle: 'Pembaruan status pesanan & pembayaran',
+                        onTap: () =>
+                            AppNav.push(context, const NotificationListPage()),
                       ),
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 18),
+
+                // 4. Store Info Strip
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: AppDecor.tile(),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.storefront_rounded,
+                        size: 20,
+                        color: AppColors.emerald,
+                      ),
+                      SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          'ATK Mart Malang · Harga grosir server otomatis & pengiriman area Kota Malang.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            color: AppColors.textSecondary,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 22),
+
+                // 5. Logout Pill Button
                 SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFFFFF5F5),
-                      foregroundColor: const Color(0xFFB91C1C),
-                      elevation: 0,
-                      side: const BorderSide(
-                        color: Color(0xFFFFCCCC),
-                        width: 1,
+                  height: 50,
+                  child: PressableScale(
+                    enableHaptic: true,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.danger,
+                        backgroundColor: AppColors.dangerSoft,
+                        side: BorderSide.none,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.pill),
+                        ),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                      icon: const Icon(Icons.logout_rounded, size: 18),
+                      label: const Text(
+                        'Keluar dari Akun',
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
+                      onPressed: authState.isLoading
+                          ? null
+                          : () => _confirmLogout(context, ref),
                     ),
-                    icon: const Icon(Icons.logout, size: 18),
-                    label: const Text(
-                      'Keluar',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    onPressed: authState.isLoading
-                        ? null
-                        : () => _confirmLogout(context, ref),
                   ),
                 ),
               ],
@@ -416,48 +521,73 @@ class ProfilPembeliPage extends ConsumerWidget {
       ),
     );
   }
+}
 
-  Widget _infoRow({
-    required IconData icon,
-    required String label,
-    required String value,
-  }) {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: const Color(0xFFEAF0F7),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Icon(icon, size: 18, color: const Color(0xFF0B2342)),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+class _ProfileMenuTile extends StatelessWidget {
+  const _ProfileMenuTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
             children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFF6B7280),
-                  fontWeight: FontWeight.w500,
+              Container(
+                width: 40,
+                height: 40,
+                decoration: const BoxDecoration(
+                  color: AppColors.studio,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 19, color: AppColors.primary),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 13.5,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF172033),
-                ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                size: 20,
+                color: AppColors.textSecondary,
               ),
             ],
           ),
         ),
-      ],
+      ),
     );
   }
 }

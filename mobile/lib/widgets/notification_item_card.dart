@@ -69,38 +69,36 @@ class NotificationItemCard extends StatelessWidget {
     final accent = accentColorForType(notification.type);
     final timeText = formatRelativeTime(notification.createdAt);
 
-    return Material(
-      color: isUnread ? const Color(0xFFF0F5FC) : AppColors.surface,
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isUnread ? const Color(0xFFBDD5ED) : AppColors.border,
-              width: isUnread ? 1.1 : 0.9,
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Category Icon Circle
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(11),
+    return Container(
+      decoration: AppDecor.tile(
+        color: isUnread ? const Color(0xFFF3F7FD) : AppColors.surface,
+        border: isUnread
+            ? Border.all(color: AppColors.primary.withValues(alpha: 0.18))
+            : null,
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(15),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: 0.12),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    iconForType(notification.type),
+                    color: accent,
+                    size: 20,
+                  ),
                 ),
-                child: Icon(
-                  iconForType(notification.type),
-                  color: accent,
-                  size: 20,
-                ),
-              ),
               const SizedBox(width: 12),
               // Text Content
               Expanded(
@@ -204,6 +202,7 @@ class NotificationItemCard extends StatelessWidget {
                 ),
               ),
             ],
+          ),
           ),
         ),
       ),

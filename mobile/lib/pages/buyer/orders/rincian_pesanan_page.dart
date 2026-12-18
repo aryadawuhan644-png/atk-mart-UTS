@@ -2,7 +2,7 @@
 // ignore_for_file: use_build_context_synchronously
 import 'dart:convert';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import '../../../core/http_timeout.dart';
 import '../../../api/api_config.dart';
 import '../../../core/connectivity_state.dart';
 import '../../../api/token_storage.dart';
@@ -12,7 +12,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../api/models/order.dart';
 import '../../../main.dart' show formatAppErrorMessage;
 import '../../../providers/orders_provider.dart';
+import '../../../theme/app_theme.dart';
 import '../../../widgets/order_status_badge.dart';
+import '../../../widgets/state_views.dart';
 
 String _formatRupiah(int nominal) {
   final str = nominal.toString();
@@ -166,30 +168,36 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
   }) {
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
-      ),
+      padding: const EdgeInsets.all(18),
+      decoration: AppDecor.tile(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(icon, size: 18, color: const Color(0xFF0B2342)),
-              const SizedBox(width: 8),
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF172033),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: const BoxDecoration(
+                  color: AppColors.studio,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, size: 17, color: AppColors.primary),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
           child,
         ],
       ),
@@ -201,11 +209,16 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
     final orderAsync = ref.watch(rincianPesananProvider(_args));
 
     return Scaffold(
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: Text(widget.nomorPesanan),
+        backgroundColor: AppColors.background,
+        title: Text(
+          widget.nomorPesanan,
+          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+        ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh),
+            icon: const Icon(Icons.refresh_rounded),
             tooltip: 'Segarkan',
             onPressed: _refresh,
           ),
@@ -217,32 +230,9 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
             return const Center(child: CircularProgressIndicator());
           }
           if (orderAsync.hasError && !orderAsync.hasValue) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.error_outline, size: 48, color: Color(0xFFB91C1C)),
-                    const SizedBox(height: 12),
-                    Text(
-                      formatAppErrorMessage(orderAsync.error!),
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 14, color: Color(0xFF172033)),
-                    ),
-                    const SizedBox(height: 16),
-                    ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF0B2342),
-                        foregroundColor: Colors.white,
-                      ),
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Coba Lagi'),
-                      onPressed: _refresh,
-                    ),
-                  ],
-                ),
-              ),
+            return AppErrorState(
+              message: formatAppErrorMessage(orderAsync.error!),
+              onRetry: _refresh,
             );
           }
 
@@ -250,19 +240,18 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
           final items = order.items ?? [];
           final histories = order.riwayatStatus ?? [];
 
-          final content = SingleChildScrollView(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: const Color(0xFFE5E7EB), width: 0.8),
-                  ),
+          final content = Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 860),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(18),
+                      decoration: AppDecor.tile(),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -409,10 +398,10 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                                   Row(
                                     children: [
                                       Text(
-                                        '${item.jumlah} Ã— ${_formatRupiah(item.hargaSatuan)}',
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: Colors.grey.shade700,
+                                        '${item.jumlah} × ${_formatRupiah(item.hargaSatuan)}',
+                                        style: const TextStyle(
+                                          fontSize: 12.5,
+                                          color: AppColors.textSecondary,
                                         ),
                                       ),
                                       if (hasDiscount) ...[
@@ -486,7 +475,18 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                       _infoRow('Subtotal Produk', _formatRupiah(order.subtotal), bold: true),
                       const SizedBox(height: 8),
                       _infoRow('Ongkos Kirim', _formatRupiah(order.ongkosKirim), bold: true),
-                      const Divider(height: 20, color: Color(0xFFF7F8FA)),
+                      if ((order.subtotal + order.ongkosKirim) > order.total) ...[
+                        const SizedBox(height: 8),
+                        _infoRow(
+                          'Diskon Voucher',
+                          '-${_formatRupiah((order.subtotal + order.ongkosKirim) - order.total)}',
+                          bold: true,
+                        ),
+                      ],
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 14),
+                        child: Divider(height: 1, color: AppColors.border),
+                      ),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
@@ -577,6 +577,8 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                 const SizedBox(height: 16),
               ],
             ),
+          ),
+            ),
           );
 
           final stickyAction = _buildStickyBottomAction(order);
@@ -584,26 +586,35 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
             children: [
               if (orderAsync.isLoading)
                 const LinearProgressIndicator(
-                  minHeight: 2.5,
+                  minHeight: 2,
                   backgroundColor: Colors.transparent,
-                  valueColor: AlwaysStoppedAnimation(Color(0xFF0B2342)),
+                  valueColor: AlwaysStoppedAnimation(AppColors.primary),
                 ),
               Expanded(child: content),
               if (stickyAction != null)
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
+                  decoration: const BoxDecoration(
+                    color: AppColors.surface,
+                    border: Border(top: BorderSide(color: AppColors.border)),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFF172033).withValues(alpha: 0.06),
-                        blurRadius: 10,
-                        offset: const Offset(0, -3),
+                        color: Color(0x0D0B2342),
+                        blurRadius: 12,
+                        offset: Offset(0, -3),
                       ),
                     ],
                   ),
-                  child: SafeArea(top: false, child: stickyAction),
+                  child: SafeArea(
+                    top: false,
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 860),
+                        child: stickyAction,
+                      ),
+                    ),
+                  ),
                 ),
             ],
           );
@@ -653,7 +664,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
             SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Mode Offline â€” Koneksi internet diperlukan untuk melakukan pembayaran, pembatalan, atau perubahan status.',
+                'Mode Offline — Koneksi internet diperlukan untuk melakukan pembayaran, pembatalan, atau perubahan status.',
                 style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w600,
@@ -791,7 +802,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                   backgroundColor: const Color(0xFF0B2342),
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
                 ),
                 icon: const Icon(Icons.payment, size: 18),
@@ -953,7 +964,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
     if (!widget.isPengelola && order.status == 'selesai') {
       final diterima = order.diterimaAt != null ? DateTime.tryParse(order.diterimaAt!) : null;
       final within3Days = diterima != null && DateTime.now().difference(diterima).inDays < 3;
-      if (!within3Days && (order.items ?? []).isNotEmpty) {
+      if (!within3Days && (order.items ?? []).isNotEmpty && !order.items!.first.sudahDiulas) {
         final item = order.items!.first;
         return SizedBox(
           width: double.infinity,
@@ -1091,7 +1102,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
     setState(() => _isConfirmingPayment = true);
     try {
       final token = await const TokenStorage().readToken();
-      final res = await http.post(
+      final res = await postWithTimeout(
         Uri.parse('${ApiConfig.baseUrl}/pesanan/${order.id}/refund'),
         headers: {
           'Content-Type': 'application/json',
@@ -1172,7 +1183,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
     setState(() => _isConfirmingPayment = true);
     try {
       final token = await const TokenStorage().readToken();
-      final res = await http.post(
+      final res = await postWithTimeout(
         Uri.parse('${ApiConfig.baseUrl}/pesanan/${order.id}/batal'),
         headers: {
           'Accept': 'application/json',
