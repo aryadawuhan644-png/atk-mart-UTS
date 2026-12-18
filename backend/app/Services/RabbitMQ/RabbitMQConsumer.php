@@ -5,6 +5,7 @@ namespace App\Services\RabbitMQ;
 use App\Services\RabbitMQ\Handlers\EventHandlerInterface;
 use Closure;
 use Illuminate\Support\Facades\Log;
+use InvalidArgumentException;
 use JsonException;
 use PhpAmqpLib\Channel\AMQPChannel;
 use PhpAmqpLib\Connection\AbstractConnection;
@@ -42,6 +43,13 @@ class RabbitMQConsumer
     ) {
         $this->config = $config ?? (array) config('rabbitmq', []);
         $this->confirmStates = new WeakMap();
+        $heartbeat = max(0, (int) ($this->config['heartbeat'] ?? 30));
+        $configuredRwTimeout = (float) ($this->config['read_write_timeout'] ?? 65.0);
+        $readWriteTimeout = $heartbeat > 0
+            ? max($configuredRwTimeout, ($heartbeat * 2) + 5.0)
+            : $configuredRwTimeout;
+        $keepalive = (bool) ($this->config['keepalive'] ?? true);
+
         $this->connectionFactory = $connectionFactory ?? fn (): AbstractConnection => new AMQPStreamConnection(
             (string) ($this->config['host'] ?? '127.0.0.1'),
             (int) ($this->config['port'] ?? 5672),
@@ -53,10 +61,10 @@ class RabbitMQConsumer
             null,
             'en_US',
             (float) ($this->config['connection_timeout'] ?? 5.0),
-            (float) ($this->config['read_write_timeout'] ?? 10.0),
+            $readWriteTimeout,
             null,
-            false,
-            (int) ($this->config['heartbeat'] ?? 30)
+            $keepalive,
+            $heartbeat
         );
     }
 
@@ -171,10 +179,14 @@ class RabbitMQConsumer
         $dlq = (string) $queueCfg['dlq'];
         $pubChannel = $publishChannel ?? $channel;
 
+        $processed = false;
+        $eventId = '';
+        $eventName = 'UnknownEvent';
+
         try {
             $payload = json_decode($message->getBody(), true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($payload) || empty($payload['event_id'])) {
-                throw new RuntimeException('Payload pesan tidak valid atau event_id kosong.');
+                throw new InvalidArgumentException('Payload pesan tidak valid atau event_id kosong.');
             }
 
             $eventId = (string) $payload['event_id'];
@@ -188,23 +200,11 @@ class RabbitMQConsumer
                 $routingKey,
                 static fn () => $handler->handle($payload)
             );
-
-            $channel->basic_ack($message->getDeliveryTag());
-
-            if (!$processed) {
-                Log::info('Pesan duplikat dilewati oleh consumer RabbitMQ.', [
-                    'consumer' => $consumerName,
-                    'event_id' => $eventId,
-                    'event_name' => $eventName,
-                ]);
-                return 'duplicate';
-            }
-
-            return 'acked';
         } catch (Throwable $e) {
             $retryCount = $policy->getRetryCount($message);
             $errorMsg = mb_substr($e->getMessage(), 0, 500);
-            $shouldRetry = $policy->shouldRetry($retryCount) && !($e instanceof JsonException);
+            $isPermanentPayloadError = ($e instanceof JsonException) || ($e instanceof InvalidArgumentException);
+            $shouldRetry = $policy->shouldRetry($retryCount) && !$isPermanentPayloadError;
 
             if ($shouldRetry) {
                 $nextRetry = $retryCount + 1;
@@ -283,6 +283,21 @@ class RabbitMQConsumer
 
             return 'dlq';
         }
+
+        // ACK di luar try/catch handler agar error transport saat ACK setelah DB commit
+        // tidak keliru mengirim ulang pesan yang sudah diproses ke retry/DLQ.
+        $channel->basic_ack($message->getDeliveryTag());
+
+        if (!$processed) {
+            Log::info('Pesan duplikat dilewati oleh consumer RabbitMQ.', [
+                'consumer' => $consumerName,
+                'event_id' => $eventId,
+                'event_name' => $eventName,
+            ]);
+            return 'duplicate';
+        }
+
+        return 'acked';
     }
 
     private function ensureConfirmMode(AMQPChannel $pubChannel): object

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Api\KatalogPromosiController;
 use App\Http\Controllers\Controller;
 use App\Models\PromoBanner;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
@@ -13,9 +15,14 @@ class AdminBannerController extends Controller
 {
     public function index(): View
     {
-        $banners = PromoBanner::orderBy('urutan')->orderByDesc('id')->paginate(15);
+        $banners = PromoBanner::orderBy('urutan')->orderByDesc('id')->paginate(12);
+        $stats = [
+            'total' => PromoBanner::count(),
+            'aktif' => PromoBanner::where('aktif', true)->count(),
+            'nonaktif' => PromoBanner::where('aktif', false)->count(),
+        ];
 
-        return view('admin.banners.index', compact('banners'));
+        return view('admin.banners.index', compact('banners', 'stats'));
     }
 
     public function create(): View
@@ -42,6 +49,8 @@ class AdminBannerController extends Controller
             'urutan' => (int) ($validated['urutan'] ?? 0),
             'aktif' => $request->boolean('aktif', true),
         ]);
+
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.banners.index')
             ->with('success', 'Banner promosi berhasil ditambahkan.');
@@ -79,6 +88,8 @@ class AdminBannerController extends Controller
             'aktif' => $request->boolean('aktif', true),
         ]);
 
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
+
         return redirect()->route('admin.banners.index')
             ->with('success', 'Banner promosi berhasil diperbarui.');
     }
@@ -86,6 +97,7 @@ class AdminBannerController extends Controller
     public function toggle(PromoBanner $banner): RedirectResponse
     {
         $banner->update(['aktif' => !$banner->aktif]);
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return back()->with('success', 'Status banner promosi berhasil diperbarui.');
     }
@@ -96,6 +108,7 @@ class AdminBannerController extends Controller
             Storage::disk('public')->delete($banner->gambar);
         }
         $banner->delete();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.banners.index')
             ->with('success', 'Banner promosi berhasil dihapus.');

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Api\KatalogPromosiController;
 use App\Http\Controllers\Api\ProdukController as ApiProdukController;
 use App\Http\Controllers\Controller;
 use App\Models\PesananDetail;
@@ -9,6 +10,7 @@ use App\Models\Produk;
 use App\Services\ProductImageService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
@@ -28,7 +30,7 @@ class AdminProdukController extends Controller
         }
 
         $produk = $query->paginate(12)->withQueryString();
-        $kategoris = Produk::whereNotNull('kategori')->distinct()->pluck('kategori');
+        $kategoris = \App\Models\Kategori::orderBy('nama')->pluck('nama');
 
         return view('admin.produk.index', compact('produk', 'kategoris', 'q', 'kategori'));
     }
@@ -37,7 +39,7 @@ class AdminProdukController extends Controller
     {
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:150'],
-            'kategori' => ['nullable', 'string', 'max:80'],
+            'kategori' => ['required', 'string', 'max:80', \Illuminate\Validation\Rule::exists('kategoris', 'nama')],
             'harga' => ['required', 'integer', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'berat_gram' => ['required', 'integer', 'min:1'],
@@ -56,7 +58,7 @@ class AdminProdukController extends Controller
         try {
             Produk::create([
                 'nama' => $data['nama'],
-                'kategori' => $data['kategori'] ?? 'Umum',
+                'kategori' => $data['kategori'],
                 'harga' => $data['harga'],
                 'stok' => $data['stok'],
                 'berat' => $data['berat_gram'],
@@ -73,6 +75,7 @@ class AdminProdukController extends Controller
         }
 
         ApiProdukController::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.produk.index')->with('success', 'Produk berhasil ditambahkan.');
     }
@@ -83,7 +86,7 @@ class AdminProdukController extends Controller
 
         $data = $request->validate([
             'nama' => ['required', 'string', 'max:150'],
-            'kategori' => ['nullable', 'string', 'max:80'],
+            'kategori' => ['required', 'string', 'max:80', \Illuminate\Validation\Rule::exists('kategoris', 'nama')],
             'harga' => ['required', 'integer', 'min:0'],
             'stok' => ['required', 'integer', 'min:0'],
             'berat_gram' => ['nullable', 'integer', 'min:1'],
@@ -103,7 +106,7 @@ class AdminProdukController extends Controller
         try {
             $produk->update([
                 'nama' => $data['nama'],
-                'kategori' => $data['kategori'] ?? $produk->kategori,
+                'kategori' => $data['kategori'],
                 'harga' => $data['harga'],
                 'stok' => $data['stok'],
                 'berat' => $data['berat_gram'] ?? $produk->berat,
@@ -124,6 +127,7 @@ class AdminProdukController extends Controller
         }
 
         ApiProdukController::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.produk.index')->with('success', 'Produk berhasil diperbarui.');
     }
@@ -136,6 +140,7 @@ class AdminProdukController extends Controller
         if ($hasOrders) {
             $produk->update(['tersedia' => false]);
             ApiProdukController::syncProductImagesCache();
+            Cache::forget(KatalogPromosiController::CACHE_KEY);
             return redirect()->route('admin.produk.index')
                 ->with('success', 'Produk terhubung dengan transaksi lama sehingga dinonaktifkan (tidak dihapus).');
         }
@@ -148,6 +153,7 @@ class AdminProdukController extends Controller
         }
 
         ApiProdukController::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.produk.index')->with('success', 'Produk berhasil dihapus.');
     }

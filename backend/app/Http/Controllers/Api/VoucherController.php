@@ -16,16 +16,20 @@ class VoucherController extends Controller
     {
         $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', $request->attributes->get('pelanggan_id', 0));
 
-        $vouchers = Voucher::availableForBuyer()
-            ->orderByDesc('id')
+        $query = Voucher::availableForBuyer()->orderByDesc('id');
+        if ($pelangganId > 0) {
+            $query->withCount([
+                'usages as buyer_used_count' => function ($q) use ($pelangganId) {
+                    $q->where('pelanggan_id', $pelangganId)
+                        ->where('status', VoucherUsage::STATUS_DIGUNAKAN);
+                },
+            ]);
+        }
+
+        $vouchers = $query
             ->get()
             ->map(function (Voucher $v) use ($pelangganId) {
-                $usedByBuyer = $pelangganId > 0
-                    ? VoucherUsage::where('voucher_id', $v->id)
-                        ->where('pelanggan_id', $pelangganId)
-                        ->where('status', VoucherUsage::STATUS_DIGUNAKAN)
-                        ->count()
-                    : 0;
+                $usedByBuyer = $pelangganId > 0 ? (int) ($v->buyer_used_count ?? 0) : 0;
 
                 return [
                     'id' => (int) $v->id,

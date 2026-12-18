@@ -7,7 +7,12 @@
     <form method="POST" action="{{ route('admin.produk.store') }}" enctype="multipart/form-data" class="grid grid-cols-1 md:grid-cols-6 gap-3">
         @csrf
         <input name="nama" placeholder="Nama produk" required class="md:col-span-2 rounded-xl border border-slate-300 px-3 py-2 text-sm">
-        <input name="kategori" placeholder="Kategori" class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
+        <select name="kategori" required class="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm">
+            <option value="">Pilih Kategori</option>
+            @foreach ($kategoris as $k)
+                <option value="{{ $k }}" @selected(old('kategori') === $k)>{{ $k }}</option>
+            @endforeach
+        </select>
         <input name="harga" type="number" min="0" placeholder="Harga (Rp)" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
         <input name="stok" type="number" min="0" placeholder="Stok" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
         <input name="berat_gram" type="number" min="1" placeholder="Berat (gram)" required class="rounded-xl border border-slate-300 px-3 py-2 text-sm">
@@ -74,7 +79,12 @@
                                 <form method="POST" action="{{ route('admin.produk.update', $item->id) }}" enctype="multipart/form-data" class="mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 w-64">
                                     @csrf @method('PUT')
                                     <input name="nama" value="{{ $item->nama }}" required class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
-                                    <input name="kategori" value="{{ $item->kategori }}" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
+                                    <select name="kategori" required class="w-full rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs">
+                                        <option value="">Pilih Kategori</option>
+                                        @foreach ($kategoris as $k)
+                                            <option value="{{ $k }}" @selected($item->kategori === $k)>{{ $k }}</option>
+                                        @endforeach
+                                    </select>
                                     <input name="harga" type="number" min="0" value="{{ $item->harga }}" required class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
                                     <input name="stok" type="number" min="0" value="{{ $item->stok }}" required class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs">
                                     <input name="berat_gram" type="number" min="1" value="{{ $item->berat }}" class="w-full rounded-lg border border-slate-300 px-2 py-1 text-xs" placeholder="Berat (g)">

@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\AlamatPengiriman;
 use App\Models\StoreSetting;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -176,7 +177,28 @@ class RajaOngkirService
         string $courierGroup,
         int $timeoutSeconds
     ): array {
-        $isPosOnly = strtolower(trim($courierGroup)) === 'pos';
+        $normalizedCourier = strtolower(trim($courierGroup));
+        $isPosOnly = $normalizedCourier === 'pos';
+
+        // Cache tarif ongkir 10 menit (600s) untuk kombinasi identik origin+destination+weight+courier.
+        // Bypass cache pada environment testing agar Http::fake() antar-test tetap deterministik.
+        $cacheTtlSeconds = app()->environment('testing')
+            ? (int) config('services.rajaongkir.test_cache_ttl', 0)
+            : (int) config('services.rajaongkir.cache_ttl', 600);
+        $cacheKey = sprintf(
+            'rajaongkir:cost:v1:%d:%d:%d:%s',
+            $originId,
+            $destinationId,
+            $weightGrams,
+            $normalizedCourier
+        );
+
+        if ($cacheTtlSeconds > 0) {
+            $cached = Cache::get($cacheKey);
+            if (is_array($cached) && !empty($cached)) {
+                return $cached;
+            }
+        }
 
         try {
             $response = Http::timeout($timeoutSeconds)
@@ -212,6 +234,10 @@ class RajaOngkirService
                 ? 'Tarif POS Indonesia sementara tidak tersedia untuk rute ini.'
                 : 'Layanan pengiriman tidak tersedia untuk rute ini.';
             throw new RuntimeException($msg);
+        }
+
+        if ($cacheTtlSeconds > 0) {
+            Cache::put($cacheKey, $data, now()->addSeconds($cacheTtlSeconds));
         }
 
         return $data;

@@ -31,6 +31,6 @@ class PromoBanner extends Model
 
     public function getGambarUrlAttribute(): string
     {
-        return asset('storage/' . ltrim((string) $this->gambar, '/'));
+        return '/storage/' . ltrim((string) $this->gambar, '/');
     }
 }

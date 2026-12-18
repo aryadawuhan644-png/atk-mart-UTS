@@ -173,4 +173,43 @@ class SanctumAuthTest extends TestCase
             ])
             ->assertStatus(403);
     }
+
+    public function test_invalid_token_returns_401_when_static_tokens_are_empty(): void
+    {
+        config([
+            'atk.token_pembeli' => '',
+            'atk.token_pembeli_2' => '',
+            'atk.token_pengelola' => '',
+        ]);
+
+        $this->withHeader('Authorization', 'Bearer token-tidak-valid-sama-sekali')
+            ->getJson('/api/keranjang')
+            ->assertStatus(401)
+            ->assertJsonPath('code', '401');
+    }
+
+    public function test_trusted_proxy_headers_generate_https_urls(): void
+    {
+        $produk = \App\Models\Produk::create([
+            'nama' => 'Produk Proxy HTTPS ' . uniqid(),
+            'harga' => 12000,
+            'kategori' => 'Buku',
+            'stok' => 10,
+            'berat' => 100,
+            'tersedia' => true,
+            'pre_order' => false,
+            'gambar' => 'produk/proxy-test.webp',
+        ]);
+
+        $response = $this->withHeaders([
+            'X-Forwarded-Proto' => 'https',
+            'X-Forwarded-Host' => 'api.atkmart.test',
+        ])->getJson("/api/produk/{$produk->id}");
+
+        $response->assertStatus(200);
+        $this->assertSame(
+            "https://api.atkmart.test/api/produk/{$produk->id}/gambar",
+            $response->json('data.gambar')
+        );
+    }
 }

@@ -24,7 +24,11 @@ use Illuminate\Support\Facades\Route;
 // Endpoint Publik: Autentikasi, Katalog, dan Kurir
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/auth/google', [AuthController::class, 'googleLogin'])
+    ->middleware('throttle:20,1');
+Route::post('/refresh', [AuthController::class, 'refresh']);
 Route::get('/produk', [ProdukController::class, 'index']);
+Route::get('/kategori', [ProdukController::class, 'kategori']);
 Route::get('/produk/{id}/gambar', [ProdukController::class, 'gambar']);
 Route::get('/produk/{id}', [ProdukController::class, 'show']);
 Route::get('/produk/{id}/rekomendasi', [ProdukController::class, 'rekomendasi']);
@@ -40,8 +44,8 @@ Route::get('/wilayah/villages', [WilayahController::class, 'villages']);
 Route::get('/store-location', [StoreLocationController::class, 'show']);
 Route::get('/ongkir/destination', [OngkirController::class, 'searchDestination']);
 
-// Endpoint Autentikasi Sanctum (Profil, Alamat, & Logout)
-Route::middleware(['auth:sanctum'])->group(function () {
+// Endpoint Autentikasi JWT (utama) & Sanctum (kompatibilitas): Profil, Alamat, & Logout
+Route::middleware(['auth:api,sanctum'])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/me', [AuthController::class, 'me']);
 

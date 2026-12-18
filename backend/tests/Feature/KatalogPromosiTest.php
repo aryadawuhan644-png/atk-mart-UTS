@@ -34,6 +34,7 @@ class KatalogPromosiTest extends TestCase
             'berat' => 100,
             'tersedia' => true,
             'pre_order' => false,
+            'gambar' => 'produk/pulpen-gel.webp',
         ]);
 
         $pBatal = Produk::create([
@@ -128,6 +129,17 @@ class KatalogPromosiTest extends TestCase
         $terlarisIds = collect($res->json('data.produk_terlaris'))->pluck('id')->all();
         $this->assertContains($pLaris->id, $terlarisIds);
         $this->assertNotContains($pBatal->id, $terlarisIds);
+
+        $terlarisItem = collect($res->json('data.produk_terlaris'))->firstWhere('id', $pLaris->id);
+        $expectedGambarUrl = url("/api/produk/{$pLaris->id}/gambar");
+        $this->assertSame($expectedGambarUrl, $terlarisItem['gambar'] ?? null);
+        $this->assertSame($expectedGambarUrl, $terlarisItem['gambar_url'] ?? null);
+
+        $terbaruItem = collect($res->json('data.produk_terbaru'))->firstWhere('id', $pLaris->id);
+        if ($terbaruItem !== null) {
+            $this->assertSame($expectedGambarUrl, $terbaruItem['gambar'] ?? null);
+            $this->assertSame($expectedGambarUrl, $terbaruItem['gambar_url'] ?? null);
+        }
 
         $terbaruIds = collect($res->json('data.produk_terbaru'))->pluck('id')->all();
         $this->assertNotContains($pNonaktif->id, $terbaruIds);

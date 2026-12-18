@@ -179,7 +179,7 @@ class PesananController extends Controller
         $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
         $role = (string) $request->attributes->get('auth_role', 'pembeli');
 
-        $query = Pesanan::with(['kurir', 'wilayah', 'metodePembayaran', 'detail', 'pembayaran'])->orderBy('created_at', 'desc');
+        $query = Pesanan::with(['kurir', 'wilayah', 'metodePembayaran', 'detail.ulasan', 'pembayaran'])->orderBy('created_at', 'desc');
 
         if ($role === 'pembeli') {
             $query->where('pelanggan_id', $pelangganId);
@@ -204,7 +204,7 @@ class PesananController extends Controller
         $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
         $role = (string) $request->attributes->get('auth_role', 'pembeli');
 
-        $query = Pesanan::with(['kurir', 'wilayah', 'metodePembayaran', 'detail', 'riwayatStatus'])->where('id', $id);
+        $query = Pesanan::with(['kurir', 'wilayah', 'metodePembayaran', 'detail.ulasan', 'riwayatStatus'])->where('id', $id);
 
         if ($role === 'pembeli') {
             $query->where('pelanggan_id', $pelangganId);

@@ -9,11 +9,13 @@ use App\Models\Produk;
 use App\Services\ProductImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ProdukController extends Controller
 {
+    public const KATEGORI_CACHE_KEY = 'katalog:kategori:v1';
     /**
      * Format data produk sesuai kontrak PRD (Bagian 10.3).
      */
@@ -98,6 +100,29 @@ class ProdukController extends Controller
      * Endpoint 2: GET /api/produk/{id}
      * Menampilkan detail satu produk.
      */
+    public function kategori(): JsonResponse
+    {
+        $buildKategori = static fn (): array => \App\Models\Kategori::orderBy('nama')
+            ->get(['id', 'nama'])
+            ->map(fn ($k) => [
+                'id' => (int) $k->id,
+                'nama' => (string) $k->nama,
+            ])
+            ->values()
+            ->all();
+
+        $kategoris = app()->environment('testing')
+            ? $buildKategori()
+            : Cache::remember(self::KATEGORI_CACHE_KEY, now()->addSeconds(300), $buildKategori);
+
+        return response()->json([
+            'status' => 'sukses',
+            'code' => '200',
+            'message' => 'Daftar kategori berhasil diambil',
+            'data' => $kategoris,
+        ]);
+    }
+
     public function show(int $id): JsonResponse
     {
         $produk = Produk::with('hargaGrosir')->find($id);

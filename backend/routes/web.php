@@ -33,7 +33,10 @@ Route::middleware(['auth', 'pengelola.web'])
         Route::post('/produk', [AdminProdukController::class, 'store'])->name('produk.store');
         Route::put('/produk/{id}', [AdminProdukController::class, 'update'])->name('produk.update');
         Route::delete('/produk/{id}', [AdminProdukController::class, 'destroy'])->name('produk.destroy');
-        Route::get('/kategori', [AdminProdukController::class, 'kategori'])->name('kategori.index');
+        Route::get('/kategori', [\App\Http\Controllers\Web\AdminKategoriController::class, 'index'])->name('kategori.index');
+        Route::post('/kategori', [\App\Http\Controllers\Web\AdminKategoriController::class, 'store'])->name('kategori.store');
+        Route::put('/kategori/{kategori}', [\App\Http\Controllers\Web\AdminKategoriController::class, 'update'])->name('kategori.update');
+        Route::delete('/kategori/{kategori}', [\App\Http\Controllers\Web\AdminKategoriController::class, 'destroy'])->name('kategori.destroy');
 
         // Persediaan / Stok
         Route::get('/stok', [AdminProdukController::class, 'stok'])->name('stok.index');

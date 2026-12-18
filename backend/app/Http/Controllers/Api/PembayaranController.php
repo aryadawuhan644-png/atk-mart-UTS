@@ -629,12 +629,14 @@ class PembayaranController extends Controller
         $headerSignature = $request->header('X-Signature');
         $orderId = (string) ($payload['order_id'] ?? '');
         $transactionStatus = strtolower((string) ($payload['transaction_status'] ?? ''));
+        $fraudStatus = strtolower((string) ($payload['fraud_status'] ?? ''));
         $grossAmount = (int) round((float) ($payload['gross_amount'] ?? 0));
 
         $signatureValid = $this->qrisGateway->verifyWebhookSignature($payload, $headerSignature);
         Log::info('Midtrans webhook received', [
             'order_id' => $orderId,
             'transaction_status' => $transactionStatus,
+            'fraud_status' => $fraudStatus !== '' ? $fraudStatus : null,
             'gross_amount' => $grossAmount,
             'payment_type' => $payload['payment_type'] ?? null,
             'signature_valid' => $signatureValid,
@@ -648,7 +650,7 @@ class PembayaranController extends Controller
             return response()->json(['status' => 'gagal', 'message' => 'Payload webhook tidak lengkap.'], 422);
         }
 
-        return DB::transaction(function () use ($orderId, $transactionStatus, $grossAmount, $payload) {
+        return DB::transaction(function () use ($orderId, $transactionStatus, $fraudStatus, $grossAmount, $payload) {
             $pembayaran = Pembayaran::where('referensi_transaksi', $orderId)->lockForUpdate()->first();
             if (!$pembayaran) {
                 return response()->json(['status' => 'gagal', 'message' => 'Referensi transaksi tidak ditemukan.'], 404);
@@ -659,7 +661,16 @@ class PembayaranController extends Controller
             }
 
             // Idempotency: cegah webhook duplikat menghitung percobaan ulang
-            $webhookKey = "webhook:{$orderId}:{$transactionStatus}";
+            $effectiveStatus = $transactionStatus;
+            if ($transactionStatus === 'capture' && $fraudStatus === 'challenge') {
+                $effectiveStatus = 'challenge';
+            } elseif ($fraudStatus === 'deny' && in_array($transactionStatus, ['capture', 'settlement'], true)) {
+                $effectiveStatus = 'deny';
+            }
+
+            $webhookKey = $fraudStatus !== ''
+                ? "webhook:{$orderId}:{$transactionStatus}:{$fraudStatus}"
+                : "webhook:{$orderId}:{$transactionStatus}";
             $alreadyProcessed = RiwayatPembayaran::where('pembayaran_id', $pembayaran->id)
                 ->where('aksi', $webhookKey)
                 ->exists();
@@ -671,7 +682,7 @@ class PembayaranController extends Controller
             $statusLama = $pembayaran->status;
             $pesanan = $pembayaran->pesanan;
 
-            if (in_array($transactionStatus, ['settlement', 'capture'], true)) {
+            if (in_array($effectiveStatus, ['settlement', 'capture'], true)) {
                 if ($pesanan && $pesanan->status === 'dibatalkan') {
                     $pembayaran->update([
                         'status' => Pembayaran::STATUS_DIBAYAR,
@@ -751,7 +762,7 @@ class PembayaranController extends Controller
                         event($statusEvent);
                     }
                 }
-            } elseif ($transactionStatus === 'pending') {
+            } elseif (in_array($effectiveStatus, ['pending', 'challenge'], true)) {
                 RiwayatPembayaran::create([
                     'pembayaran_id' => $pembayaran->id,
                     'pesanan_id' => $pembayaran->pesanan_id,
@@ -760,21 +771,23 @@ class PembayaranController extends Controller
                     'status_lama' => $statusLama,
                     'status_baru' => $pembayaran->status,
                     'aktor' => 'webhook',
-                    'catatan' => 'Notifikasi Midtrans status pending diterima.',
+                    'catatan' => $effectiveStatus === 'challenge'
+                        ? 'Transaksi Midtrans dalam status fraud challenge (menunggu review).'
+                        : 'Notifikasi Midtrans status pending diterima.',
                     'metadata' => $payload,
                 ]);
-            } elseif (in_array($transactionStatus, ['expire', 'deny', 'cancel', 'failure'], true)) {
+            } elseif (in_array($effectiveStatus, ['expire', 'deny', 'cancel', 'failure'], true)) {
                 $percobaanBaru = (int) $pembayaran->jumlah_percobaan + 1;
                 $terkunci = $percobaanBaru >= Pembayaran::MAX_ATTEMPTS;
                 $statusBaru = $terkunci
                     ? Pembayaran::STATUS_GAGAL
-                    : ($transactionStatus === 'expire' ? Pembayaran::STATUS_KEDALUWARSA : Pembayaran::STATUS_DITOLAK);
+                    : ($effectiveStatus === 'expire' ? Pembayaran::STATUS_KEDALUWARSA : Pembayaran::STATUS_DITOLAK);
 
                 $pembayaran->update([
                     'jumlah_percobaan' => $percobaanBaru,
                     'terkunci' => $terkunci,
                     'status' => $statusBaru,
-                    'alasan_penolakan' => $transactionStatus === 'expire' ? 'QRIS kedaluwarsa.' : 'Pembayaran QRIS gagal/dibatalkan.',
+                    'alasan_penolakan' => $effectiveStatus === 'expire' ? 'QRIS kedaluwarsa.' : 'Pembayaran QRIS gagal/dibatalkan.',
                 ]);
                 $pesanan?->update(['status_pembayaran' => $statusBaru]);
 
@@ -788,7 +801,7 @@ class PembayaranController extends Controller
                     'aktor' => 'webhook',
                     'catatan' => $terkunci
                         ? 'Pembayaran dikunci setelah 3 kali kegagalan.'
-                        : "Webhook QRIS status {$transactionStatus}.",
+                        : "Webhook QRIS status {$effectiveStatus}.",
                     'metadata' => $payload,
                 ]);
             }

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Web;
 
+use App\Http\Controllers\Api\KatalogPromosiController;
 use App\Http\Controllers\Controller;
 use App\Models\Voucher;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -14,8 +16,17 @@ class AdminVoucherController extends Controller
     public function index(): View
     {
         $vouchers = Voucher::orderByDesc('id')->paginate(15);
+        $now = now();
+        $stats = [
+            'total' => Voucher::count(),
+            'aktif' => Voucher::where('aktif', true)->count(),
+            'nonaktif' => Voucher::where('aktif', false)->count(),
+            'kedaluwarsa' => Voucher::whereNotNull('tanggal_berakhir')
+                ->where('tanggal_berakhir', '<', $now)
+                ->count(),
+        ];
 
-        return view('admin.vouchers.index', compact('vouchers'));
+        return view('admin.vouchers.index', compact('vouchers', 'stats'));
     }
 
     public function create(): View
@@ -27,6 +38,7 @@ class AdminVoucherController extends Controller
     {
         $data = $this->validatePayload($request);
         Voucher::create($data);
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.vouchers.index')
             ->with('success', 'Voucher berhasil ditambahkan.');
@@ -48,6 +60,7 @@ class AdminVoucherController extends Controller
     {
         $data = $this->validatePayload($request, $voucher);
         $voucher->update($data);
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return redirect()->route('admin.vouchers.index')
             ->with('success', 'Voucher berhasil diperbarui.');
@@ -56,6 +69,7 @@ class AdminVoucherController extends Controller
     public function toggle(Voucher $voucher): RedirectResponse
     {
         $voucher->update(['aktif' => !$voucher->aktif]);
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return back()->with('success', 'Status voucher berhasil diperbarui.');
     }

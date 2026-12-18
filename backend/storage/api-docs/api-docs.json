@@ -1,0 +1,3495 @@
+{
+    "openapi": "3.0.0",
+    "info": {
+        "title": "ATK Mart REST API",
+        "description": "Dokumentasi resmi REST API ATK Mart (Toko Online Buku & Alat Tulis). Mendukung autentikasi JWT (utama) dan kompatibilitas token Sanctum melalui header Authorization: Bearer <token>.",
+        "version": "1.0.0"
+    },
+    "servers": [
+        {
+            "url": "/",
+            "description": "Server API Aktif (Lokal / Produksi)"
+        }
+    ],
+    "paths": {
+        "/api/register": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Registrasi akun pembeli baru",
+                "description": "Mendaftarkan user baru dengan role pembeli secara atomik beserta profil pelanggan, lalu mengembalikan JWT Bearer Token.",
+                "operationId": "3ea05d7695e543103ca925c2e9d2b440",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "name": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "example": "Budi Santoso"
+                                    },
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "maxLength": 255,
+                                        "example": "budi@example.com"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "minLength": 6,
+                                        "example": "rahasia123"
+                                    },
+                                    "phone": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 30,
+                                        "example": "081234567890"
+                                    }
+                                },
+                                "required": [
+                                    "name",
+                                    "email",
+                                    "password"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Registrasi berhasil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "201"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Registrasi berhasil"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/AuthTokenPayload"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal (email duplikat / input tidak valid)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/login": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Login dengan email & password",
+                "description": "Mengautentikasi pembeli atau pengelola menggunakan email dan password, lalu mengembalikan JWT Bearer Token.",
+                "operationId": "2af9355b0d882d87be1c52f6feb86bf1",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "email": {
+                                        "type": "string",
+                                        "format": "email",
+                                        "example": "budi@example.com"
+                                    },
+                                    "password": {
+                                        "type": "string",
+                                        "example": "rahasia123"
+                                    }
+                                },
+                                "required": [
+                                    "email",
+                                    "password"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Login berhasil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Login berhasil"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/AuthTokenPayload"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Email atau password salah",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/auth/google": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Login menggunakan Google ID Token",
+                "description": "Memverifikasi Google ID Token di server (audience & email_verified), membuat/menautkan akun pembeli, lalu menerbitkan JWT Bearer Token.",
+                "operationId": "6cd9e29182fc6ce4d3722a2364d37c15",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "id_token": {
+                                        "type": "string",
+                                        "minLength": 20,
+                                        "example": "eyJhbGciOiJSUzI1NiIsImtpZCI6Ij..."
+                                    }
+                                },
+                                "required": [
+                                    "id_token"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Login Google berhasil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Login Google berhasil"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/AuthTokenPayload"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "ID Token Google tidak valid / expired / email belum terverifikasi / audience salah",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Email sudah terhubung dengan akun Google lain",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "503": {
+                        "description": "Google Client ID belum dikonfigurasi atau gagal menghubungi Google",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/refresh": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Perbarui JWT Bearer Token",
+                "description": "Menukarkan JWT yang masih berada dalam refresh_ttl menjadi JWT baru dan otomatis memasukkan token lama ke blacklist.",
+                "operationId": "3580ed0a9cff3c1aff3bf7b11bcd911f",
+                "responses": {
+                    "200": {
+                        "description": "Token berhasil diperbarui",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Token berhasil diperbarui"
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "token": {
+                                                    "type": "string",
+                                                    "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                                                },
+                                                "token_type": {
+                                                    "type": "string",
+                                                    "example": "bearer"
+                                                },
+                                                "expires_in": {
+                                                    "type": "integer",
+                                                    "example": 3600
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Token tidak valid atau tidak dapat diperbarui",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/logout": {
+            "post": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Logout dan cabut token aktif",
+                "description": "Memasukkan JWT ke blacklist (atau mencabut token Sanctum) sehingga token tidak dapat digunakan lagi.",
+                "operationId": "bf09deb2876a539e7e54919e67b61ce4",
+                "responses": {
+                    "200": {
+                        "description": "Logout berhasil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Logout berhasil"
+                                        },
+                                        "data": {
+                                            "example": null
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Token tidak valid atau tidak disertakan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/me": {
+            "get": {
+                "tags": [
+                    "Authentication"
+                ],
+                "summary": "Ambil profil pengguna aktif",
+                "description": "Mengembalikan profil user dan data pelanggan berdasarkan JWT atau token Sanctum yang aktif.",
+                "operationId": "64754a702985588eddd02f0412c37562",
+                "responses": {
+                    "200": {
+                        "description": "Data profil pengguna",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Data profil pengguna"
+                                        },
+                                        "data": {
+                                            "type": "object",
+                                            "properties": {
+                                                "user": {
+                                                    "type": "object"
+                                                },
+                                                "pelanggan": {
+                                                    "type": "object"
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "description": "Token tidak valid atau kedaluwarsa",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/keranjang": {
+            "get": {
+                "tags": [
+                    "Keranjang"
+                ],
+                "summary": "Ambil isi keranjang dan subtotal hitungan server",
+                "operationId": "4d33de73945184ff943bf701d8ae116f",
+                "parameters": [
+                    {
+                        "name": "kurir_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "wilayah_id",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    },
+                    {
+                        "name": "item_ids",
+                        "in": "query",
+                        "description": "Daftar ID item keranjang dipisahkan koma (mis. 1,2)",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Data keranjang berhasil diambil"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Keranjang"
+                ],
+                "summary": "Tambah produk ke keranjang",
+                "operationId": "c1c400eee7aed205f01f545c7d0870f5",
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "produk_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "jumlah": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 3
+                                    }
+                                },
+                                "required": [
+                                    "produk_id",
+                                    "jumlah"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Produk berhasil ditambahkan ke keranjang"
+                    },
+                    "200": {
+                        "description": "Jumlah produk di keranjang berhasil ditambahkan"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Produk tidak tersedia atau stok tidak mencukupi",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/keranjang/{id}": {
+            "put": {
+                "tags": [
+                    "Keranjang"
+                ],
+                "summary": "Ubah jumlah item di keranjang",
+                "operationId": "e41e78c4495a83a23cc301576c6ec3d8",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "jumlah": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 5
+                                    }
+                                },
+                                "required": [
+                                    "jumlah"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Jumlah item keranjang berhasil diperbarui"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Item keranjang tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Stok tidak mencukupi / produk tidak tersedia",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Keranjang"
+                ],
+                "summary": "Hapus item dari keranjang",
+                "operationId": "762fffbedbaa6a5e392d0a361491a1fc",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Item keranjang berhasil dihapus"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Item keranjang tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/checkout": {
+            "post": {
+                "tags": [
+                    "Checkout & Pesanan"
+                ],
+                "summary": "Checkout keranjang menjadi pesanan (idempoten)",
+                "description": "Membuat pesanan secara atomik dengan validasi wilayah Malang, jarak pengiriman toko, harga grosir server, ongkir RajaOngkir, dan header wajib X-Kunci-Idempoten.",
+                "operationId": "600add2d821a4f298f56dab43929d5d3",
+                "parameters": [
+                    {
+                        "name": "X-Kunci-Idempoten",
+                        "in": "header",
+                        "description": "Kunci unik idempotency (mis. UUID v4) untuk mencegah pesanan ganda",
+                        "required": true,
+                        "schema": {
+                            "type": "string",
+                            "example": "550e8400-e29b-41d4-a716-446655440000"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nama_penerima": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "example": "Budi Santoso"
+                                    },
+                                    "alamat": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Jl. Veteran No. 10"
+                                    },
+                                    "kota": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "example": "Kota Malang"
+                                    },
+                                    "alamat_id": {
+                                        "type": "integer",
+                                        "example": 1
+                                    },
+                                    "quoted_alamat_id": {
+                                        "type": "integer",
+                                        "nullable": true,
+                                        "example": 1
+                                    },
+                                    "quote_token": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "wilayah_id": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "kurir_id": {
+                                        "type": "integer",
+                                        "nullable": true
+                                    },
+                                    "metode_pembayaran": {
+                                        "type": "string",
+                                        "example": "tunai_di_tempat"
+                                    },
+                                    "rajaongkir_courier": {
+                                        "type": "string",
+                                        "example": "jne"
+                                    },
+                                    "rajaongkir_service": {
+                                        "type": "string",
+                                        "example": "CTC"
+                                    },
+                                    "item_ids": {
+                                        "type": "array",
+                                        "nullable": true,
+                                        "items": {
+                                            "type": "integer"
+                                        }
+                                    },
+                                    "kode_voucher": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "example": "HEMAT10"
+                                    }
+                                },
+                                "required": [
+                                    "nama_penerima",
+                                    "alamat",
+                                    "kota",
+                                    "metode_pembayaran",
+                                    "alamat_id",
+                                    "rajaongkir_courier",
+                                    "rajaongkir_service"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Pesanan berhasil dibuat"
+                    },
+                    "200": {
+                        "description": "Respons idempoten dari kunci yang sama"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Alamat tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Konflik stok / keranjang kosong / payload idempoten berbeda",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal (header X-Kunci-Idempoten kosong / di luar Malang / di luar jarak)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan": {
+            "get": {
+                "tags": [
+                    "Checkout & Pesanan"
+                ],
+                "summary": "Riwayat pesanan (Pembeli: milik sendiri; Pengelola: seluruh pesanan)",
+                "operationId": "8fa5e4762ad9511c133a3e9c55a05c91",
+                "responses": {
+                    "200": {
+                        "description": "Riwayat pesanan berhasil diambil"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{id}": {
+            "get": {
+                "tags": [
+                    "Checkout & Pesanan"
+                ],
+                "summary": "Detail lengkap pesanan, snapshot item & timeline status",
+                "operationId": "46bb2ddd63aa1c0fb474882d428466b5",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail pesanan berhasil diambil"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Pesanan milik pelanggan lain",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{id}/batal": {
+            "post": {
+                "tags": [
+                    "Checkout & Pesanan"
+                ],
+                "summary": "Batalkan pesanan sebelum dibayar (Pembeli)",
+                "operationId": "3185752d1f9e94781ad806b0b1f27df2",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Pesanan berhasil dibatalkan"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Bukan pemilik pesanan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Pesanan sudah dibayar/diproses/dibatalkan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{id}/status": {
+            "patch": {
+                "tags": [
+                    "Checkout & Pesanan"
+                ],
+                "summary": "Perbarui status pesanan sesuai matriks transisi role (Pembeli / Pengelola)",
+                "operationId": "d0525c6a4edc826c2c71cca48cbe4e56",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "menunggu_stok",
+                                            "menunggu_pembayaran",
+                                            "menunggu_konfirmasi",
+                                            "dibayar",
+                                            "diproses",
+                                            "dikirim",
+                                            "selesai",
+                                            "dibatalkan"
+                                        ],
+                                        "example": "diproses"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 255,
+                                        "example": "Pesanan sedang dikemas"
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Status pesanan berhasil diperbarui"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Role tidak berwenang mengubah ke status tersebut",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Transisi status tidak diizinkan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/kurir": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar kurir, wilayah, dan tarif pengiriman",
+                "operationId": "3fb969ba905aefde856c35575abb8d7c",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/store-location": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Lokasi titik koordinat dan batas jarak pengiriman toko",
+                "operationId": "78b939f9e5401ca8d70f30a910f0594b",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/ongkir/destination": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Cari tujuan pengiriman RajaOngkir",
+                "operationId": "fbf42556f9e609b30d2b0bddd659213f",
+                "parameters": [
+                    {
+                        "name": "search",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/ongkir/calculate": {
+            "post": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Hitung ongkos kirim RajaOngkir berdasarkan alamat dan keranjang",
+                "operationId": "38c855a0a42b4e7c79b07681a72f6f72",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/wilayah/malang/kecamatan": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar kecamatan di Kota Malang",
+                "operationId": "318f34a23e41d786c3e9e54966bbbf05",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/wilayah/malang/kelurahan": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar kelurahan di Kota Malang",
+                "operationId": "ce35058b748dfc55ccf91864e1515348",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/wilayah/provinces": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar provinsi Indonesia",
+                "operationId": "c8571cf962c7b03a88b969fcc77195e8",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/wilayah/cities": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar kota/kabupaten berdasarkan provinsi",
+                "operationId": "2a4cf6f0e2245c33b5a0e52b111eab2e",
+                "parameters": [
+                    {
+                        "name": "province_code",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/wilayah/districts": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar kecamatan berdasarkan kota",
+                "operationId": "b2ddef2a58afe900b2c4888e33732f69",
+                "parameters": [
+                    {
+                        "name": "city_code",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/wilayah/villages": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar kelurahan/desa berdasarkan kecamatan",
+                "operationId": "412492349b40b8c668a55b2173d0d80d",
+                "parameters": [
+                    {
+                        "name": "district_code",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    }
+                }
+            }
+        },
+        "/api/wilayah/reverse-geocode": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Reverse geocode koordinat lat/lng menjadi wilayah administratif",
+                "operationId": "52fbedea51f66b0f6b9b8667e024446c",
+                "parameters": [
+                    {
+                        "name": "lat",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "number"
+                        }
+                    },
+                    {
+                        "name": "lng",
+                        "in": "query",
+                        "required": true,
+                        "schema": {
+                            "type": "number"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/alamat": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Daftar alamat pengiriman milik pengguna",
+                "operationId": "c4ad68d05146fa10143bac2607178792",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Simpan alamat pengiriman baru",
+                "operationId": "ad9dd0fb0cc583ba850162c1af9eccd3",
+                "responses": {
+                    "201": {
+                        "description": "Alamat dibuat"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/alamat/{id}": {
+            "put": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Perbarui alamat pengiriman",
+                "operationId": "e58c926c9ca443da7d1a8f4374454160",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Hapus alamat pengiriman",
+                "operationId": "adef6c0195e44ff7139dfe98f0534a0e",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/alamat/{id}/default": {
+            "patch": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Jadikan alamat utama (default)",
+                "operationId": "5d2a7f59c6910ded9272a2028e6ea6ea",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/alamat/{id}/delivery-range": {
+            "get": {
+                "tags": [
+                    "Alamat & Pengiriman"
+                ],
+                "summary": "Cek apakah alamat berada dalam jangkauan pengiriman toko",
+                "operationId": "2b8ba34d465b52a952013d9aa279b10c",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/vouchers": {
+            "get": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Daftar voucher aktif yang tersedia",
+                "operationId": "f68542f8ec1f301b0619da2fcedd0720",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/vouchers/history": {
+            "get": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Riwayat penggunaan voucher pembeli",
+                "operationId": "1c52c93ad0051d390ff82970ee1448ba",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/vouchers/validate": {
+            "post": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Validasi kode voucher terhadap subtotal belanja",
+                "operationId": "ae0c6b77bf0c0eda389f89f5bcf5d70f",
+                "responses": {
+                    "200": {
+                        "description": "Voucher valid"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Voucher tidak memenuhi syarat"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/wishlist": {
+            "get": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Daftar produk di wishlist pembeli",
+                "operationId": "879d7e303ac584d5744bc7d5d5aff01d",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Tambah produk ke wishlist",
+                "operationId": "d8f7bdedebd21d157aa54f3cabe7a1e6",
+                "responses": {
+                    "201": {
+                        "description": "Ditambahkan"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/wishlist/{produkId}": {
+            "delete": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Hapus produk dari wishlist",
+                "operationId": "e0f162696d31066ecce4ce45593357c7",
+                "parameters": [
+                    {
+                        "name": "produkId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Dihapus"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/ulasan": {
+            "post": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Kirim ulasan untuk pesanan selesai",
+                "operationId": "396d95e4d5d207e94cf37a8d6bef54ec",
+                "responses": {
+                    "201": {
+                        "description": "Ulasan dibuat"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/ulasan/{ulasanId}": {
+            "put": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Ubah ulasan milik sendiri",
+                "operationId": "e31d8b6b7c8f3f97bc66f881c6eb347d",
+                "parameters": [
+                    {
+                        "name": "ulasanId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Diperbarui"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "post": {
+                "tags": [
+                    "Voucher, Wishlist & Ulasan"
+                ],
+                "summary": "Ubah ulasan (multipart/form-data) milik sendiri",
+                "operationId": "d66a9d263fa8fbcd63fcceee09618f42",
+                "parameters": [
+                    {
+                        "name": "ulasanId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Diperbarui"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications": {
+            "get": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Daftar notifikasi pengguna",
+                "operationId": "453a8deef226e46a4c61864084836ee2",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications/unread-count": {
+            "get": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Jumlah notifikasi belum dibaca",
+                "operationId": "4a973ad157b5344852bfcb50777cf374",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications/read-all": {
+            "patch": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Tandai seluruh notifikasi sebagai telah dibaca",
+                "operationId": "e6b85126d02cade52579fb371e5abe13",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications/{id}": {
+            "get": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Detail notifikasi pengguna",
+                "operationId": "7bf79bade034c38ae33cc1d9072bfaf6",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/notifications/{id}/read": {
+            "patch": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Tandai satu notifikasi sebagai telah dibaca",
+                "operationId": "37adbc523b1018dfe67fdb30d6082b90",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/device-tokens": {
+            "post": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Daftarkan token perangkat FCM",
+                "operationId": "17209b9f353e95aa94dad1f5cc58f40c",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Notifikasi & FCM"
+                ],
+                "summary": "Hapus token perangkat FCM saat logout",
+                "operationId": "d74656f08e4d827c0c22ffab13742cc9",
+                "responses": {
+                    "200": {
+                        "description": "Sukses"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pembayaran/rekening": {
+            "get": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Informasi rekening tujuan & kontak admin pembayaran",
+                "operationId": "243528fc3352e8b33076f4f86c582ea8",
+                "responses": {
+                    "200": {
+                        "description": "Data rekening berhasil diambil"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/pembayaran": {
+            "get": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Status & detail pembayaran pesanan",
+                "operationId": "28023efbf14cb4389b25b3c6a734fbea",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail pembayaran berhasil diambil"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik pesanan"
+                    },
+                    "404": {
+                        "description": "Pesanan/pembayaran tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/pembayaran/upload-bukti": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Upload bukti pembayaran (jpg/jpeg/png/webp/pdf, max 2MB)",
+                "operationId": "4af1b555f16ce72e05353f4e6ac1bf6e",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "bukti": {
+                                        "type": "string",
+                                        "format": "binary"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 500
+                                    }
+                                },
+                                "required": [
+                                    "bukti"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Bukti pembayaran berhasil diunggah"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik pesanan"
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Validasi file gagal / pesanan dibatalkan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/pembayaran/konfirmasi": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Konfirmasi pembayaran manual oleh pembeli",
+                "operationId": "615deadaec25bf2fb6d46dfcfa833d17",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Konfirmasi pembayaran dikirim ke pengelola"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Bukan pemilik pesanan"
+                    },
+                    "404": {
+                        "description": "Pesanan tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Bukti belum diunggah / status tidak valid"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/pembayaran/qris": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Buat transaksi QRIS Midtrans untuk pesanan",
+                "operationId": "abee0504e1c506b08b4a871a9e99c519",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "QRIS berhasil dibuat"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Status pembayaran tidak memenuhi syarat"
+                    },
+                    "503": {
+                        "description": "Kredensial Midtrans belum dikonfigurasi"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/pembayaran/va": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Buat Virtual Account (BCA/BNI/BRI/CIMB/Permata) via Midtrans",
+                "operationId": "4bf6e6d1bb69625b8ddaad4a085f47d3",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "bank": {
+                                        "type": "string",
+                                        "enum": [
+                                            "bca",
+                                            "bni",
+                                            "bri",
+                                            "cimb",
+                                            "permata"
+                                        ],
+                                        "example": "bca"
+                                    }
+                                },
+                                "required": [
+                                    "bank"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Nomor Virtual Account berhasil dibuat"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Validasi gagal"
+                    },
+                    "503": {
+                        "description": "Kredensial Midtrans belum dikonfigurasi"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/pembayaran/sync": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Sinkronisasi status transaksi Midtrans",
+                "operationId": "9a065471dd5d1de7453c912951d8779a",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Status pembayaran disinkronkan"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "404": {
+                        "description": "Pesanan/transaksi tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pesanan/{pesananId}/refund": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Ajukan pengembalian dana (refund) untuk pesanan sudah dibayar",
+                "operationId": "b186d58a07e29a96a3e7441f5099e595",
+                "parameters": [
+                    {
+                        "name": "pesananId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "bank_tujuan": {
+                                        "type": "string",
+                                        "maxLength": 60,
+                                        "example": "BCA"
+                                    },
+                                    "nomor_rekening": {
+                                        "type": "string",
+                                        "maxLength": 60,
+                                        "example": "1234567890"
+                                    },
+                                    "atas_nama": {
+                                        "type": "string",
+                                        "maxLength": 120,
+                                        "example": "Budi Santoso"
+                                    },
+                                    "alasan": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Salah pesan variasi"
+                                    }
+                                },
+                                "required": [
+                                    "bank_tujuan",
+                                    "nomor_rekening",
+                                    "atas_nama",
+                                    "alasan"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Pengajuan refund berhasil dikirim"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "422": {
+                        "description": "Status pesanan tidak memenuhi syarat refund"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/pembayaran/{id}/bukti": {
+            "get": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Unduh file private bukti pembayaran (pemilik atau pengelola)",
+                "operationId": "f7ea29cf1c307f68045a9754fc3bea3f",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "File bukti pembayaran"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Tidak berhak mengakses bukti pembayaran ini"
+                    },
+                    "404": {
+                        "description": "File tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/webhooks/qris": {
+            "post": {
+                "tags": [
+                    "Pembayaran"
+                ],
+                "summary": "Webhook notifikasi Midtrans (diverifikasi dengan signature_key)",
+                "operationId": "a7b4b049aeb708e067aa5e54c614024e",
+                "responses": {
+                    "200": {
+                        "description": "Webhook diproses"
+                    },
+                    "401": {
+                        "description": "Signature webhook tidak valid"
+                    }
+                }
+            }
+        },
+        "/api/admin/pembayaran": {
+            "get": {
+                "tags": [
+                    "Admin - Pembayaran"
+                ],
+                "summary": "Daftar seluruh pembayaran & antrean verifikasi (Pengelola)",
+                "operationId": "16c7929156c7e16edccbf8be0c0f28e4",
+                "responses": {
+                    "200": {
+                        "description": "Daftar pembayaran diambil"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Akses khusus pengelola"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/pembayaran/{id}/verifikasi": {
+            "post": {
+                "tags": [
+                    "Admin - Pembayaran"
+                ],
+                "summary": "Setujui atau tolak pembayaran manual (Pengelola)",
+                "operationId": "0b85bcabab738f9642dc8d7bd0114afe",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "aksi": {
+                                        "type": "string",
+                                        "enum": [
+                                            "setuju",
+                                            "tolak"
+                                        ],
+                                        "example": "setuju"
+                                    },
+                                    "alasan": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 500,
+                                        "example": "Nominal sesuai mutasi"
+                                    }
+                                },
+                                "required": [
+                                    "aksi"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Pembayaran berhasil diverifikasi"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Akses khusus pengelola"
+                    },
+                    "404": {
+                        "description": "Pembayaran tidak ditemukan"
+                    },
+                    "422": {
+                        "description": "Validasi gagal / sudah disetujui"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/pembayaran/{id}/pulihkan": {
+            "post": {
+                "tags": [
+                    "Admin - Pembayaran"
+                ],
+                "summary": "Buka kunci pembayaran yang terkunci karena percobaan gagal (Pengelola)",
+                "operationId": "04756c32567e03efcd118d2039d875be",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "catatan": {
+                                        "type": "string",
+                                        "maxLength": 500,
+                                        "example": "Pembeli menghubungi admin untuk upload ulang"
+                                    }
+                                },
+                                "required": [
+                                    "catatan"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Pembayaran dipulihkan"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Akses khusus pengelola"
+                    },
+                    "404": {
+                        "description": "Pembayaran tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/admin/pembayaran/{id}/cod-status": {
+            "patch": {
+                "tags": [
+                    "Admin - Pembayaran"
+                ],
+                "summary": "Perbarui status pembayaran COD (Pengelola)",
+                "operationId": "973fd8fad9e954e93cc1d4ca2cd218bb",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "status": {
+                                        "type": "string",
+                                        "enum": [
+                                            "dibayar",
+                                            "gagal"
+                                        ],
+                                        "example": "dibayar"
+                                    },
+                                    "catatan": {
+                                        "type": "string",
+                                        "nullable": true,
+                                        "maxLength": 500
+                                    }
+                                },
+                                "required": [
+                                    "status"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "200": {
+                        "description": "Status COD diperbarui"
+                    },
+                    "401": {
+                        "description": "Unauthorized"
+                    },
+                    "403": {
+                        "description": "Akses khusus pengelola"
+                    },
+                    "404": {
+                        "description": "Pembayaran tidak ditemukan"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/produk": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Daftar produk (paginasi, filter kategori & pencarian)",
+                "operationId": "6733fa0e1ad1db954c2f7a44cc8a4dcc",
+                "parameters": [
+                    {
+                        "name": "kategori",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "Alat Tulis"
+                    },
+                    {
+                        "name": "cari",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "example": "Pulpen"
+                    },
+                    {
+                        "name": "page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 1
+                        }
+                    },
+                    {
+                        "name": "per_page",
+                        "in": "query",
+                        "required": false,
+                        "schema": {
+                            "type": "integer",
+                            "default": 10
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar produk berhasil diambil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "message": {
+                                            "type": "string",
+                                            "example": "Daftar produk berhasil diambil"
+                                        },
+                                        "data": {
+                                            "type": "array",
+                                            "items": {
+                                                "$ref": "#/components/schemas/ProdukItem"
+                                            }
+                                        },
+                                        "current_page": {
+                                            "type": "integer",
+                                            "example": 1
+                                        },
+                                        "per_page": {
+                                            "type": "integer",
+                                            "example": 10
+                                        },
+                                        "total": {
+                                            "type": "integer",
+                                            "example": 20
+                                        },
+                                        "last_page": {
+                                            "type": "integer",
+                                            "example": 2
+                                        },
+                                        "has_more_pages": {
+                                            "type": "boolean",
+                                            "example": true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "post": {
+                "tags": [
+                    "Admin - Produk"
+                ],
+                "summary": "Tambah produk baru (Pengelola)",
+                "operationId": "7ccff0f639f9ad448e3434feb2023bf4",
+                "requestBody": {
+                    "content": {
+                        "multipart/form-data": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nama": {
+                                        "type": "string",
+                                        "maxLength": 255,
+                                        "example": "Buku Tulis Campus 50 Lbr"
+                                    },
+                                    "harga": {
+                                        "type": "integer",
+                                        "minimum": 1,
+                                        "example": 6000
+                                    },
+                                    "kategori": {
+                                        "type": "string",
+                                        "maxLength": 100,
+                                        "example": "Buku"
+                                    },
+                                    "stok": {
+                                        "type": "integer",
+                                        "minimum": 0,
+                                        "example": 100
+                                    },
+                                    "tersedia": {
+                                        "type": "boolean",
+                                        "example": true
+                                    },
+                                    "deskripsi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "pre_order": {
+                                        "type": "boolean",
+                                        "example": false
+                                    },
+                                    "estimasi_tersedia": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    },
+                                    "gambar": {
+                                        "type": "string",
+                                        "format": "binary",
+                                        "nullable": true
+                                    },
+                                    "harga_grosir": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/HargaGrosirItem"
+                                        }
+                                    }
+                                },
+                                "required": [
+                                    "nama",
+                                    "harga",
+                                    "kategori",
+                                    "stok"
+                                ]
+                            }
+                        }
+                    },
+                    "required": true
+                },
+                "responses": {
+                    "201": {
+                        "description": "Produk berhasil dibuat"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden (hanya pengelola)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/kategori": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Daftar kategori produk",
+                "operationId": "4dba19e8b80abe7e56e9743f3a87f16c",
+                "responses": {
+                    "200": {
+                        "description": "Daftar kategori berhasil diambil"
+                    }
+                }
+            }
+        },
+        "/api/produk/{id}": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Detail produk beserta harga grosir",
+                "operationId": "bc728d879781fe5c24abd1e657c1bebf",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Detail produk berhasil diambil",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "properties": {
+                                        "status": {
+                                            "type": "string",
+                                            "example": "sukses"
+                                        },
+                                        "code": {
+                                            "type": "string",
+                                            "example": "200"
+                                        },
+                                        "data": {
+                                            "$ref": "#/components/schemas/ProdukItem"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "put": {
+                "tags": [
+                    "Admin - Produk"
+                ],
+                "summary": "Perbarui data produk (Pengelola)",
+                "operationId": "04a6e8ae84f460780b76e0afd369af38",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "type": "object",
+                                "properties": {
+                                    "nama": {
+                                        "type": "string",
+                                        "maxLength": 255
+                                    },
+                                    "harga": {
+                                        "type": "integer",
+                                        "minimum": 1
+                                    },
+                                    "kategori": {
+                                        "type": "string",
+                                        "maxLength": 100
+                                    },
+                                    "stok": {
+                                        "type": "integer",
+                                        "minimum": 0
+                                    },
+                                    "tersedia": {
+                                        "type": "boolean"
+                                    },
+                                    "deskripsi": {
+                                        "type": "string",
+                                        "nullable": true
+                                    },
+                                    "pre_order": {
+                                        "type": "boolean"
+                                    },
+                                    "estimasi_tersedia": {
+                                        "type": "string",
+                                        "format": "date",
+                                        "nullable": true
+                                    },
+                                    "harga_grosir": {
+                                        "type": "array",
+                                        "items": {
+                                            "$ref": "#/components/schemas/HargaGrosirItem"
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "required": false
+                },
+                "responses": {
+                    "200": {
+                        "description": "Produk berhasil diperbarui"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden (hanya pengelola)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "422": {
+                        "description": "Validasi gagal",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ValidationErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            },
+            "delete": {
+                "tags": [
+                    "Admin - Produk"
+                ],
+                "summary": "Hapus produk (Pengelola)",
+                "operationId": "7c7f2da85c47c2b97ff3b8d7eadb500c",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Produk berhasil dihapus"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden (hanya pengelola)",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Produk masih terkait dengan pesanan aktif",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/produk/{id}/gambar": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Ambil file gambar produk",
+                "operationId": "f363de4c4dc3dbfb6ad7cffbb1cf3403",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Stream biner gambar produk (image/jpeg, image/png, image/webp)"
+                    },
+                    "404": {
+                        "description": "Gambar atau produk tidak ditemukan"
+                    }
+                }
+            },
+            "delete": {
+                "tags": [
+                    "Admin - Produk"
+                ],
+                "summary": "Hapus gambar produk (Pengelola)",
+                "operationId": "8055f7144ac5b499006f1a92a79262b1",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Gambar produk berhasil dihapus"
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ]
+            }
+        },
+        "/api/produk/{id}/rekomendasi": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Daftar rekomendasi produk terkait",
+                "operationId": "72dfd9989260773985b02a2a2bb48c95",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Rekomendasi produk berhasil diambil"
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ErrorEnvelope"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/produk/{produkId}/ulasan": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Daftar ulasan pembeli untuk suatu produk",
+                "operationId": "f24d848517d350b526a1787b8cfcc431",
+                "parameters": [
+                    {
+                        "name": "produkId",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "integer"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Daftar ulasan produk"
+                    },
+                    "404": {
+                        "description": "Produk tidak ditemukan"
+                    }
+                }
+            }
+        },
+        "/api/katalog/promosi": {
+            "get": {
+                "tags": [
+                    "Produk & Katalog"
+                ],
+                "summary": "Banner promosi, produk populer & voucher aktif di katalog",
+                "operationId": "63c6d29d05242be324b000c4ed10e416",
+                "responses": {
+                    "200": {
+                        "description": "Data promosi katalog berhasil diambil"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "ErrorEnvelope": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "gagal"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "401"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Token tidak valid atau tidak disertakan"
+                    },
+                    "data": {
+                        "example": null
+                    }
+                }
+            },
+            "ValidationErrorEnvelope": {
+                "type": "object",
+                "properties": {
+                    "status": {
+                        "type": "string",
+                        "example": "gagal"
+                    },
+                    "code": {
+                        "type": "string",
+                        "example": "422"
+                    },
+                    "message": {
+                        "type": "string",
+                        "example": "Data yang dikirim belum valid"
+                    },
+                    "errors": {
+                        "type": "object",
+                        "additionalProperties": {
+                            "type": "array",
+                            "items": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
+            "HargaGrosirItem": {
+                "type": "object",
+                "properties": {
+                    "min_kuantitas": {
+                        "type": "integer",
+                        "example": 10
+                    },
+                    "harga_satuan": {
+                        "type": "integer",
+                        "example": 4500
+                    }
+                }
+            },
+            "ProdukItem": {
+                "type": "object",
+                "properties": {
+                    "id": {
+                        "type": "integer",
+                        "example": 1
+                    },
+                    "nama": {
+                        "type": "string",
+                        "example": "Pulpen Gel Hitam 0.5mm"
+                    },
+                    "harga": {
+                        "type": "integer",
+                        "example": 7500
+                    },
+                    "kategori": {
+                        "type": "string",
+                        "example": "Alat Tulis"
+                    },
+                    "stok": {
+                        "type": "integer",
+                        "example": 50
+                    },
+                    "tersedia": {
+                        "type": "boolean",
+                        "example": true
+                    },
+                    "deskripsi": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "Pulpen gel tinta hitam cepat kering"
+                    },
+                    "gambar": {
+                        "type": "string",
+                        "nullable": true,
+                        "example": "http://127.0.0.1:8000/api/produk/1/gambar"
+                    },
+                    "pre_order": {
+                        "type": "boolean",
+                        "example": false
+                    },
+                    "estimasi_tersedia": {
+                        "type": "string",
+                        "format": "date",
+                        "nullable": true,
+                        "example": null
+                    },
+                    "harga_grosir": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/HargaGrosirItem"
+                        }
+                    }
+                }
+            },
+            "AuthTokenPayload": {
+                "type": "object",
+                "properties": {
+                    "user": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 1
+                            },
+                            "name": {
+                                "type": "string",
+                                "example": "Budi Santoso"
+                            },
+                            "email": {
+                                "type": "string",
+                                "format": "email",
+                                "example": "budi@example.com"
+                            },
+                            "phone": {
+                                "type": "string",
+                                "nullable": true,
+                                "example": "081234567890"
+                            },
+                            "role": {
+                                "type": "string",
+                                "enum": [
+                                    "pembeli",
+                                    "pengelola"
+                                ],
+                                "example": "pembeli"
+                            },
+                            "avatar": {
+                                "type": "string",
+                                "nullable": true,
+                                "example": null
+                            }
+                        }
+                    },
+                    "pelanggan": {
+                        "type": "object",
+                        "properties": {
+                            "id": {
+                                "type": "integer",
+                                "example": 1
+                            },
+                            "nama": {
+                                "type": "string",
+                                "example": "Budi Santoso"
+                            }
+                        }
+                    },
+                    "token": {
+                        "type": "string",
+                        "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+                    },
+                    "token_type": {
+                        "type": "string",
+                        "example": "bearer"
+                    },
+                    "expires_in": {
+                        "type": "integer",
+                        "example": 3600
+                    }
+                }
+            }
+        },
+        "securitySchemes": {
+            "bearerAuth": {
+                "type": "http",
+                "scheme": "bearer",
+                "bearerFormat": "JWT",
+                "description": "Masukkan JWT Bearer Token (atau token Sanctum) dari endpoint /api/login, /api/register, atau /api/auth/google. Contoh: cukup tempel token tanpa kata \"Bearer\"."
+            }
+        }
+    },
+    "tags": [
+        {
+            "name": "Authentication",
+            "description": "Registrasi, Login Email/Password, Google OAuth Login, Refresh Token, Logout, dan Profil Pengguna"
+        },
+        {
+            "name": "Produk & Katalog",
+            "description": "Katalog produk publik, kategori, gambar, rekomendasi, ulasan, dan promosi"
+        },
+        {
+            "name": "Admin - Produk",
+            "description": "Pengelolaan produk (khusus role pengelola)"
+        },
+        {
+            "name": "Keranjang",
+            "description": "Pengelolaan keranjang belanja dan perhitungan harga grosir server"
+        },
+        {
+            "name": "Checkout & Pesanan",
+            "description": "Checkout idempoten, riwayat pesanan, detail, pembatalan, dan pembaruan status"
+        },
+        {
+            "name": "Pembayaran",
+            "description": "Rekening, upload bukti bayar, konfirmasi, QRIS/VA Midtrans, refund, dan webhook"
+        },
+        {
+            "name": "Admin - Pembayaran",
+            "description": "Verifikasi, pemulihan, dan pembaruan status COD (khusus role pengelola)"
+        },
+        {
+            "name": "Alamat & Pengiriman",
+            "description": "Alamat pengiriman, wilayah, kurir, lokasi toko, dan kalkulasi ongkir"
+        },
+        {
+            "name": "Voucher, Wishlist & Ulasan",
+            "description": "Voucher diskon, wishlist produk, dan ulasan pembeli"
+        },
+        {
+            "name": "Notifikasi & FCM",
+            "description": "Pusat notifikasi pengguna dan token perangkat Firebase Cloud Messaging"
+        }
+    ]
+}

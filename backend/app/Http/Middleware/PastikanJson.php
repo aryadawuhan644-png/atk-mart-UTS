@@ -13,6 +13,14 @@ class PastikanJson
      */
     public function handle(Request $request, Closure $next): Response
     {
+        // Pastikan singleton JWT selalu mem-parsing header Authorization request saat ini
+        if ($request->bearerToken() !== null) {
+            \PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth::setRequest($request)->unsetToken();
+            auth('api')->setRequest($request);
+            auth('api')->unsetToken();
+            auth('api')->forgetUser();
+        }
+
         if (!$request->is('api/produk/*/gambar')) {
             $request->headers->set('Accept', 'application/json');
         }

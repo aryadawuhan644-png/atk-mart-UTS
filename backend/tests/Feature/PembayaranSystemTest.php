@@ -460,6 +460,118 @@ class PembayaranSystemTest extends TestCase
             ->assertJsonPath('data.metode_pembayaran.nama', 'Virtual Account');
     }
 
+    public function test_midtrans_webhook_fraud_status_challenge_deny_cancel_and_idempotency(): void
+    {
+        $serverKey = 'SB-Mid-server-TEST-SANDBOX-KEY';
+        config([
+            'payment.qris.server_key' => $serverKey,
+            'payment.qris.signature_secret_key' => '',
+            'payment.qris.webhook_secret' => '',
+            'payment.qris.is_production' => false,
+        ]);
+
+        [$pesanan, $pembayaran] = $this->createOrderWithPayment($this->pembeli, $this->metodeQris, 21300);
+        $orderId = 'ATK-20261217-00065-QR1';
+        $pembayaran->update(['referensi_transaksi' => $orderId]);
+
+        $makeSig = static fn (string $statusCode, string $grossAmount) => hash(
+            'sha512',
+            $orderId . $statusCode . $grossAmount . $serverKey
+        );
+
+        // 1. Signature invalid -> 401
+        $this->postJson('/api/webhooks/qris', [
+            'order_id' => $orderId,
+            'status_code' => '200',
+            'gross_amount' => '21300.00',
+            'transaction_status' => 'settlement',
+            'signature_key' => 'invalid-signature',
+        ])->assertStatus(401);
+
+        // 2. Capture dengan fraud_status=challenge -> tetap menunggu_pembayaran (HTTP 200)
+        $this->postJson('/api/webhooks/qris', [
+            'order_id' => $orderId,
+            'status_code' => '200',
+            'gross_amount' => '21300.00',
+            'transaction_status' => 'capture',
+            'fraud_status' => 'challenge',
+            'signature_key' => $makeSig('200', '21300.00'),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('pembayaran', [
+            'id' => $pembayaran->id,
+            'status' => 'menunggu_pembayaran',
+        ]);
+
+        // 3. Cancel -> ditolak & percobaan=1
+        $this->postJson('/api/webhooks/qris', [
+            'order_id' => $orderId,
+            'status_code' => '200',
+            'gross_amount' => '21300.00',
+            'transaction_status' => 'cancel',
+            'signature_key' => $makeSig('200', '21300.00'),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('pembayaran', [
+            'id' => $pembayaran->id,
+            'status' => 'ditolak',
+            'jumlah_percobaan' => 1,
+        ]);
+
+        // 4. Fraud status deny -> ditolak & percobaan=2
+        $this->postJson('/api/webhooks/qris', [
+            'order_id' => $orderId,
+            'status_code' => '200',
+            'gross_amount' => '21300.00',
+            'transaction_status' => 'capture',
+            'fraud_status' => 'deny',
+            'signature_key' => $makeSig('200', '21300.00'),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('pembayaran', [
+            'id' => $pembayaran->id,
+            'status' => 'ditolak',
+            'jumlah_percobaan' => 2,
+        ]);
+
+        // 5. Settlement valid -> pembayaran & pesanan menjadi dibayar (HTTP 200)
+        $this->postJson('/api/webhooks/qris', [
+            'order_id' => $orderId,
+            'status_code' => '200',
+            'gross_amount' => '21300.00',
+            'transaction_status' => 'settlement',
+            'fraud_status' => 'accept',
+            'signature_key' => $makeSig('200', '21300.00'),
+        ])->assertOk();
+
+        $this->assertDatabaseHas('pembayaran', [
+            'id' => $pembayaran->id,
+            'status' => 'dibayar',
+        ]);
+        $this->assertDatabaseHas('pesanan', [
+            'id' => $pesanan->id,
+            'status_pembayaran' => 'dibayar',
+            'status' => 'menunggu_konfirmasi',
+        ]);
+
+        // 6. Notifikasi settlement berulang -> tetap HTTP 200 & tidak menggandakan riwayat
+        $historyCountBefore = \App\Models\RiwayatPembayaran::where('pembayaran_id', $pembayaran->id)->count();
+        $this->postJson('/api/webhooks/qris', [
+            'order_id' => $orderId,
+            'status_code' => '200',
+            'gross_amount' => '21300.00',
+            'transaction_status' => 'settlement',
+            'fraud_status' => 'accept',
+            'signature_key' => $makeSig('200', '21300.00'),
+        ])->assertOk()
+            ->assertJsonPath('message', 'Webhook sudah diproses sebelumnya.');
+
+        $this->assertSame(
+            $historyCountBefore,
+            \App\Models\RiwayatPembayaran::where('pembayaran_id', $pembayaran->id)->count()
+        );
+    }
+
     public function test_manual_sync_status_midtrans_get_status_api(): void
     {
         config([
