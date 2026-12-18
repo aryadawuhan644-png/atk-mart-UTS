@@ -1,0 +1,126 @@
+name: Deploy Production VPS2
+
+# Workflow CD manual (workflow_dispatch) yang aman untuk VPS2.
+# Sengaja tidak berjalan otomatis pada setiap push agar tidak mengubah production
+# tanpa persetujuan eksplisit. VPS3 tidak disentuh pada workflow ini.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Ketik "DEPLOY_VPS2" untuk mengonfirmasi deployment ke VPS2'
+        required: true
+        type: string
+      run_migrations:
+        description: 'Jalankan php artisan migrate --force setelah container naik'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: deploy-production-vps2
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify-ci-and-secrets:
+    name: Verifikasi CI & Konfigurasi Secret
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Validasi konfirmasi manual
+        run: |
+          if [ "${{ inputs.confirm_deploy }}" != "DEPLOY_VPS2" ]; then
+            echo "ERROR: Konfirmasi tidak sesuai. Isi confirm_deploy dengan DEPLOY_VPS2."
+            exit 1
+          fi
+
+      - name: Pastikan CI pada commit ini berstatus success
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATUS=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
+            --jq '[.check_runs[] | select(.name == "Backend Laravel CI (PHP 8.3 & MySQL 8.4.3)" or .name == "Flutter Test")] | if length == 0 then "missing" elif all(.conclusion == "success") then "ok" else "failed" end')
+          echo "CI check status for ${{ github.sha }}: $STATUS"
+          if [ "$STATUS" != "ok" ]; then
+            echo "ERROR: Deployment dibatalkan karena CI pada commit ini belum lolos (status=$STATUS)."
+            exit 1
+          fi
+
+      - name: Validasi GitHub Secrets VPS2 tersedia
+        id: check
+        env:
+          VPS2_HOST: ${{ secrets.VPS2_HOST }}
+          VPS2_USER: ${{ secrets.VPS2_USER }}
+          VPS2_SSH_KEY: ${{ secrets.VPS2_SSH_KEY }}
+        run: |
+          if [ -z "$VPS2_HOST" ] || [ -z "$VPS2_USER" ] || [ -z "$VPS2_SSH_KEY" ]; then
+            echo "ERROR: Secret VPS2_HOST, VPS2_USER, atau VPS2_SSH_KEY belum dikonfigurasi di GitHub."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  deploy-vps2:
+    name: Deploy Docker Compose VPS2
+    needs: verify-ci-and-secrets
+    if: needs.verify-ci-and-secrets.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment: production-vps2
+
+    steps:
+      - name: Siapkan SSH ke VPS2
+        env:
+          VPS2_SSH_KEY: ${{ secrets.VPS2_SSH_KEY }}
+          VPS2_HOST: ${{ secrets.VPS2_HOST }}
+          VPS2_PORT: ${{ secrets.VPS2_SSH_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS2_SSH_KEY" > ~/.ssh/id_vps2
+          chmod 600 ~/.ssh/id_vps2
+          ssh-keyscan -p "$VPS2_PORT" -H "$VPS2_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy aman ke VPS2 via SSH
+        env:
+          VPS2_HOST: ${{ secrets.VPS2_HOST }}
+          VPS2_USER: ${{ secrets.VPS2_USER }}
+          VPS2_PORT: ${{ secrets.VPS2_SSH_PORT || '22' }}
+          VPS2_DEPLOY_PATH: ${{ secrets.VPS2_DEPLOY_PATH || '/srv/atk-mart' }}
+          RUN_MIGRATIONS: ${{ inputs.run_migrations }}
+        run: |
+          ssh -p "$VPS2_PORT" -i ~/.ssh/id_vps2 "${VPS2_USER}@${VPS2_HOST}" bash -s -- "$VPS2_DEPLOY_PATH" "$RUN_MIGRATIONS" <<'EOF'
+          set -Eeuo pipefail
+          DEPLOY_PATH="$1"
+          RUN_MIG="$2"
+
+          cd "$DEPLOY_PATH"
+          if [ ! -f .env.production ]; then
+            echo "ERROR: .env.production tidak ditemukan di $DEPLOY_PATH"
+            exit 1
+          fi
+
+          # Deteksi apakah repo berada di root ($DEPLOY_PATH/backend) atau langsung di $DEPLOY_PATH
+          if [ -d "$DEPLOY_PATH/.git" ]; then
+            git pull --ff-only origin main
+          fi
+
+          COMPOSE_DIR="$DEPLOY_PATH"
+          if [ -f "$DEPLOY_PATH/backend/docker-compose.prod.vps2.yml" ]; then
+            COMPOSE_DIR="$DEPLOY_PATH/backend"
+          fi
+          cd "$COMPOSE_DIR"
+
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml config -q
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml build app nginx
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml up -d --remove-orphans
+
+          if [ "$RUN_MIG" = "true" ]; then
+            docker compose --env-file .env.production -f docker-compose.prod.vps2.yml exec -T app php artisan migrate --force
+          fi
+
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml exec -T app php artisan optimize
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml ps
+          EOF

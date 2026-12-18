@@ -107,6 +107,9 @@ jobs:
           "
           php artisan key:generate --force
           php artisan key:generate --force --env=testing
+          if ! grep -q '^JWT_SECRET=.\+' .env.testing; then
+            php artisan jwt:secret --force --env=testing
+          fi
           php artisan config:clear --env=testing
 
       - name: Verify CI database target is atk_mart_testing
@@ -133,6 +136,20 @@ jobs:
       - name: Run backend PHPUnit tests
         run: php artisan test --no-coverage
 
+      - name: Validate Docker Compose production configs
+        env:
+          VPS2_PRIVATE_IP: "10.0.181.32"
+          VPS3_PRIVATE_IP: "10.0.162.100"
+          MYSQL_DATABASE: "atk_mart"
+          MYSQL_USER: "atk_mart_user"
+          MYSQL_PASSWORD: "ci_dummy_password"
+          MYSQL_ROOT_PASSWORD: "ci_dummy_root_password"
+          RABBITMQ_DEFAULT_USER: "atk_mart_app"
+          RABBITMQ_DEFAULT_PASS: "ci_dummy_rmq_password"
+        run: |
+          docker compose -f docker-compose.prod.vps2.yml config -q
+          docker compose -f docker-compose.prod.vps3.yml config -q
+
   flutter-test:
     name: Flutter Test
     runs-on: ubuntu-latest
@@ -154,12 +171,6 @@ jobs:
 
       - name: Install Flutter dependencies
         run: flutter pub get
-
-      - name: Prepare non-secret local asset config
-        run: |
-          if [ ! -f assets/config/env.json ] && [ -f assets/config/env.json.example ]; then
-            cp assets/config/env.json.example assets/config/env.json
-          fi
 
       - name: Run Flutter static analysis
         run: flutter analyze --no-pub
@@ -204,12 +215,6 @@ jobs:
 
       - name: Install Flutter dependencies
         run: flutter pub get
-
-      - name: Prepare non-secret local asset config
-        run: |
-          if [ ! -f assets/config/env.json ] && [ -f assets/config/env.json.example ]; then
-            cp assets/config/env.json.example assets/config/env.json
-          fi
 
       - name: Configure Firebase (google-services.json)
         env:

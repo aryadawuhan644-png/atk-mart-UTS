@@ -35,10 +35,21 @@
 
 ## Pengujian Akhir
 - [ ] Endpoint API produk berhasil.
-- [ ] Login dan autentikasi berhasil.
-- [ ] Upload dan akses gambar berhasil.
-- [ ] Upload bukti pembayaran berhasil.
-- [ ] RabbitMQ dan Outbox berjalan.
+- [ ] Login dan autentikasi Sanctum berhasil (`TOKEN_STATIS_*` kosong).
+- [ ] Upload dan akses gambar publik (`/storage/...`) berhasil.
+- [ ] Upload dan akses bukti pembayaran private berhasil.
+- [ ] RabbitMQ, Outbox, retry/DLQ, dan graceful shutdown (`SIGTERM`) berjalan di Linux VPS 2.
+- [ ] Cron `schedule:run` (`model:prune`) dan cron `backup-vps2.sh` aktif di VPS 2.
+- [ ] OAuth Google dirotasi/reautentikasi ulang dan remote `gdrive-crypt` terverifikasi di VPS 2.
+- [ ] Backup (`backup-vps2.sh`) dan uji pemulihan (`restore-vps2.sh --from-remote`) mode `docker` berhasil ke DB & direktori uji terpisah.
 - [ ] Checkout dan idempotency diuji.
+- [ ] Build rilis Flutter memakai keystore produksi (bukan debug) dan `--dart-define=API_BASE_URL=https://<domain>/api`.
 - [ ] Aplikasi Flutter berhasil menggunakan domain HTTPS.
-- [ ] Backup dan pemulihan diuji.
+
+## Item yang Masih Menunggu Verifikasi VPS (Pre-Production)
+- [ ] Provisioning 3 VPS Ubuntu 24.04 LTS + jaringan privat + firewall UFW.
+- [ ] Build & start Docker image produksi (`Dockerfile.prod`, `Dockerfile.nginx.prod`) di VPS 2 & VPS 3.
+- [ ] Setup NFS server/client VPS 2 <-> VPS 3.
+- [ ] Setup Nginx Load Balancer + penerbitan sertifikat Certbot HTTPS di VPS 1.
+- [ ] Rotasi OAuth Google + uji backup/restore mode `docker` + cron di VPS 2.
+- [ ] Provisioning release keystore Android & build APK/AAB produksi.
