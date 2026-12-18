@@ -18,12 +18,17 @@ server {
 }
 
 server {
-    listen 443 ssl http2;
-    # HTTP/2 diaktifkan melalui parameter listen
+    listen 443 ssl;
+    http2 on;
     server_name DOMAIN_ATK_MART;
 
     ssl_certificate /etc/letsencrypt/live/DOMAIN_ATK_MART/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/DOMAIN_ATK_MART/privkey.pem;
+
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "SAMEORIGIN" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
 
     client_max_body_size 15M;
 

@@ -19,8 +19,10 @@ apt-get install -y nginx certbot
 mkdir -p /var/www/certbot
 mkdir -p /etc/nginx/sites-available /etc/nginx/sites-enabled
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 sed "s/DOMAIN_ATK_MART/$DOMAIN/g" \
-    deploy/nginx/atk-mart-http.conf.example \
+    "$SCRIPT_DIR/nginx/atk-mart-http.conf.example" \
     > /etc/nginx/sites-available/atk-mart
 
 ln -sfn /etc/nginx/sites-available/atk-mart \

@@ -4,6 +4,7 @@
 .env
 .env.*
 !.env.example
+!.env.production.example
 !.env.testing
 auth.json
 **/auth.json
@@ -54,6 +55,12 @@ auth.json
 *.sql.gz
 *.dump
 *.log
+rclone.conf
+**/rclone.conf
+*.rclone.conf
+database-*.sql.gz
+storage-*.tar.gz
+manifest-*.sha256
 
 # ==============================
 # EDITORS & OPERATING SYSTEM
@@ -67,3 +74,7 @@ Desktop.ini
 
 **/assets/config/env.json
 **/dart_defines/local_*.json
+
+# Deployment archives
+atk-mart-api-production.tar
+backend/atk-mart-images-production.tar.gz

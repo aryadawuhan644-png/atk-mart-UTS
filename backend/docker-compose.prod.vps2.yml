@@ -1,3 +1,9 @@
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   app:
     image: atk-mart-api:production
@@ -7,6 +13,8 @@ services:
     container_name: atk-mart-prod-api-1
     restart: unless-stopped
     init: true
+    mem_limit: 256m
+    logging: *default-logging
     env_file:
       - .env.production
     volumes:
@@ -30,8 +38,10 @@ services:
       dockerfile: Dockerfile.nginx.prod
     container_name: atk-mart-prod-nginx-1
     restart: unless-stopped
+    mem_limit: 64m
+    logging: *default-logging
     ports:
-      - "8080:80"
+      - "${VPS2_PRIVATE_IP:?Isi VPS2_PRIVATE_IP}:8080:80"
     volumes:
       - type: bind
         source: /srv/atk-mart/storage-app
@@ -48,6 +58,14 @@ services:
     image: mysql:8.4
     container_name: atk-mart-prod-mysql
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default-logging
+    command:
+      - --innodb-buffer-pool-size=256M
+      - --max-connections=100
+      - --performance-schema=OFF
+    ports:
+      - "${VPS2_PRIVATE_IP:?Isi VPS2_PRIVATE_IP}:3306:3306"
     environment:
       MYSQL_DATABASE: ${MYSQL_DATABASE:?Isi MYSQL_DATABASE}
       MYSQL_USER: ${MYSQL_USER:?Isi MYSQL_USER}
@@ -65,9 +83,13 @@ services:
       start_period: 30s
 
   rabbitmq:
-    image: rabbitmq:4-management
+    image: rabbitmq:4-alpine
     container_name: atk-mart-prod-rabbitmq
     restart: unless-stopped
+    mem_limit: 256m
+    logging: *default-logging
+    ports:
+      - "${VPS2_PRIVATE_IP:?Isi VPS2_PRIVATE_IP}:5672:5672"
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?Isi RABBITMQ_DEFAULT_USER}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?Isi RABBITMQ_DEFAULT_PASS}
@@ -87,6 +109,10 @@ services:
     image: atk-mart-api:production
     container_name: atk-mart-prod-notifications
     restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 128m
+    logging: *default-logging
     command: php artisan rabbitmq:consume notifications
     env_file:
       - .env.production
@@ -108,6 +134,10 @@ services:
     image: atk-mart-api:production
     container_name: atk-mart-prod-audit
     restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 128m
+    logging: *default-logging
     command: php artisan rabbitmq:consume audit
     env_file:
       - .env.production
@@ -129,6 +159,10 @@ services:
     image: atk-mart-api:production
     container_name: atk-mart-prod-outbox
     restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 128m
+    logging: *default-logging
     command: php artisan rabbitmq:relay-outbox --sleep=2
     env_file:
       - .env.production
@@ -144,6 +178,52 @@ services:
       mysql:
         condition: service_healthy
       rabbitmq:
+        condition: service_healthy
+
+  fcm-deliveries:
+    image: atk-mart-api:production
+    container_name: atk-mart-prod-fcm-deliveries
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 128m
+    logging: *default-logging
+    command: php artisan fcm:process-deliveries --sleep=2
+    env_file:
+      - .env.production
+    volumes:
+      - type: bind
+        source: /srv/atk-mart/storage-app
+        target: /var/www/html/storage/app
+        bind:
+          create_host_path: false
+    networks:
+      - atk-prod-network
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  scheduler:
+    image: atk-mart-api:production
+    container_name: atk-mart-prod-scheduler
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    mem_limit: 96m
+    logging: *default-logging
+    command: php artisan schedule:work
+    env_file:
+      - .env.production
+    volumes:
+      - type: bind
+        source: /srv/atk-mart/storage-app
+        target: /var/www/html/storage/app
+        bind:
+          create_host_path: false
+    networks:
+      - atk-prod-network
+    depends_on:
+      mysql:
         condition: service_healthy
 
 networks:
