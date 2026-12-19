@@ -28,7 +28,7 @@ docker compose --env-file .env.production \
     -f docker-compose.prod.vps3.yml build app nginx
 
 docker compose --env-file .env.production \
-    -f docker-compose.prod.vps3.yml up -d --remove-orphans
+    -f docker-compose.prod.vps3.yml up -d
 
 docker compose --env-file .env.production \
     -f docker-compose.prod.vps3.yml exec -T app test -f /var/www/html/public/index.php
