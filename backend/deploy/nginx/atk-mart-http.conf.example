@@ -1,0 +1,14 @@
+server {
+    listen 80;
+    server_name DOMAIN_ATK_MART;
+
+    location /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        try_files $uri =404;
+    }
+
+    location / {
+        return 200 "ATK Mart - HTTP bootstrap\n";
+        add_header Content-Type text/plain;
+    }
+}
