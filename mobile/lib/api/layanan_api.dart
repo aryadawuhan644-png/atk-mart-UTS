@@ -212,15 +212,6 @@ class LayananApi {
     Duration? timeout,
     Future<CachedPayload?> Function()? fallbackReader,
   }) async {
-    if (ConnectivityState.isOffline) {
-      final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped) ??
-          (fallbackReader != null ? await fallbackReader() : null);
-      if (cached != null && cached.data != null) {
-        ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
-        return parser(cached.data);
-      }
-    }
-
     try {
       return await _requestResponse(
         fn,
@@ -255,14 +246,6 @@ class LayananApi {
     Duration? timeout,
     void Function(Map<String, dynamic> body)? onSaved,
   }) async {
-    if (ConnectivityState.isOffline) {
-      final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped);
-      if (cached != null && cached.data is Map) {
-        ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
-        return parser(Map<String, dynamic>.from(cached.data as Map));
-      }
-    }
-
     try {
       return await _requestResponse(
         fn,

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:atkmart_mobile/api/api_config.dart';
 import 'package:atkmart_mobile/api/layanan_api.dart';
+import 'package:atkmart_mobile/core/connectivity_state.dart';
 import 'package:atkmart_mobile/pages/auth/login_page.dart';
 import 'package:atkmart_mobile/providers/auth_provider.dart';
 import 'package:atkmart_mobile/services/google_auth_service.dart';
@@ -229,6 +230,34 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Masuk dengan Google'), findsOneWidget);
+    });
+
+    test('AuthNotifier.logout mereset ConnectivityState agar banner Mode Offline tidak muncul', () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/logout') {
+          throw Exception('Koneksi gagal');
+        }
+        return http.Response('Not Found', 404);
+      });
+      LayananApi.setMockClient(mockClient);
+
+      final container = ProviderContainer(
+        overrides: [
+          googleAuthServiceProvider.overrideWithValue(
+            _FakeGoogleAuthService(() async => 'unused'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      ConnectivityState.markOffline(cacheSavedAt: DateTime(2026, 12, 19, 10, 0));
+      expect(ConnectivityState.isOffline, isTrue);
+
+      await container.read(authProvider.notifier).logout();
+
+      expect(ConnectivityState.isOffline, isFalse);
+      expect(ConnectivityState.lastCacheServedAtNotifier.value, isNull);
+      expect(container.read(authProvider).isAuthenticated, isFalse);
     });
   });
 }

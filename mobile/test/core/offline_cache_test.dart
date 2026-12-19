@@ -1,6 +1,12 @@
+import 'dart:convert';
+
+import 'package:atkmart_mobile/api/api_config.dart';
+import 'package:atkmart_mobile/api/layanan_api.dart';
 import 'package:atkmart_mobile/core/connectivity_state.dart';
 import 'package:atkmart_mobile/core/offline_cache.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -64,5 +70,33 @@ void main() {
     expect(ConnectivityState.isOffline, isFalse);
     expect(ConnectivityState.lastCacheServedAtNotifier.value, isNull);
     expect(reconnectedCount, equals(1));
+  });
+
+  test('LayananApi memulihkan status online meski cache lokal tersedia', () async {
+    ApiConfig.clearDemoSession();
+    await OfflineCache.saveJson('produk__500', [
+      {'id': 1, 'nama': 'Cache Lama', 'harga': 1000, 'kategori': 'Alat Tulis', 'stok': 1, 'tersedia': true, 'pre_order': false},
+    ]);
+    ConnectivityState.markOffline(cacheSavedAt: DateTime(2026, 12, 19, 10, 0));
+    expect(ConnectivityState.isOffline, isTrue);
+
+    LayananApi.setMockClient(MockClient((request) async {
+      return http.Response(
+        jsonEncode({
+          'status': 'sukses',
+          'code': '200',
+          'data': [
+            {'id': 1, 'nama': 'Produk Live', 'harga': 5000, 'kategori': 'Alat Tulis', 'stok': 10, 'tersedia': true, 'pre_order': false},
+          ],
+        }),
+        200,
+      );
+    }));
+    addTearDown(() => LayananApi.setMockClient(null));
+
+    final products = await LayananApi().fetchProduk(perPage: 500);
+    expect(products.first.nama, 'Produk Live');
+    expect(ConnectivityState.isOffline, isFalse);
+    expect(ConnectivityState.lastCacheServedAtNotifier.value, isNull);
   });
 }

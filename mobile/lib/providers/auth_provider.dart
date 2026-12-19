@@ -154,6 +154,7 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final token = await _storage.readToken();
       if (token == null || token.isEmpty) {
+        ConnectivityState.reset();
         SessionPengguna.logout();
         state = const AuthState(isLoading: false, isInitialized: true);
         return;
@@ -174,6 +175,7 @@ class AuthNotifier extends Notifier<AuthState> {
     } on UnauthorizedException {
       await OfflineCache.clearUserCaches();
       await _storage.deleteToken();
+      ConnectivityState.reset();
       SessionPengguna.logout();
       ref.read(notificationProvider.notifier).reset();
       state = const AuthState(isLoading: false, isInitialized: true);
@@ -195,6 +197,7 @@ class AuthNotifier extends Notifier<AuthState> {
         }
       }
       await _storage.deleteToken();
+      ConnectivityState.reset();
       SessionPengguna.logout();
       state = const AuthState(isLoading: false, isInitialized: true);
     }
@@ -348,6 +351,7 @@ class AuthNotifier extends Notifier<AuthState> {
       ref.invalidate(riwayatPesananProvider);
       ref.invalidate(alamatProvider);
       ref.invalidate(checkoutProvider);
+      ConnectivityState.reset();
       state = const AuthState(isLoading: false, isInitialized: true);
       _isLoggingOut = false;
     }

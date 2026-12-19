@@ -53,12 +53,19 @@ class ConnectivityState {
     }
   }
 
+  /// Reset status koneksi yang stale (mis. saat logout atau sesi dibersihkan)
+  /// tanpa memicu callback reconnect ke provider yang sedang di-reset.
+  static void reset() {
+    isOfflineNotifier.value = false;
+    lastCacheServedAtNotifier.value = null;
+  }
+
   /// Ping ringan ke server Laravel untuk memeriksa apakah koneksi sudah pulih.
   static Future<bool> checkServerReachable() async {
     try {
       final uri = Uri.parse('${ApiConfig.baseUrl}/produk?per_page=1');
       final res = await http
-          .get(uri, headers: ApiConfig.defaultHeaders())
+          .get(uri, headers: ApiConfig.optionalAuthHeaders())
           .timeout(const Duration(seconds: 5));
       if (res.statusCode >= 200 && res.statusCode < 500) {
         markOnline();
