@@ -121,6 +121,8 @@ jobs:
             docker compose --env-file .env.production -f docker-compose.prod.vps2.yml exec -T app php artisan migrate --force
           fi
 
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml exec -T app test -f /var/www/html/public/index.php
+          docker compose --env-file .env.production -f docker-compose.prod.vps2.yml exec -T app php artisan wilayah:ensure-seeded
           docker compose --env-file .env.production -f docker-compose.prod.vps2.yml exec -T app php artisan optimize
           docker compose --env-file .env.production -f docker-compose.prod.vps2.yml ps
           EOF

@@ -53,4 +53,6 @@ RUN printf '%s\n' \
     > /usr/local/etc/php-fpm.d/zz-production.conf
 
 EXPOSE 9000
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+    CMD test -f /var/www/html/public/index.php && kill -0 1 || exit 1
 CMD ["php-fpm"]

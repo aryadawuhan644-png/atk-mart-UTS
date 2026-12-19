@@ -47,7 +47,8 @@ services:
     networks:
       - atk-prod-network
     depends_on:
-      - app
+      app:
+        condition: service_healthy
 
 networks:
   atk-prod-network:

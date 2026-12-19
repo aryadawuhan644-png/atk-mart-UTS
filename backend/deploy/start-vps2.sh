@@ -20,6 +20,18 @@ if [[ ! -d /srv/atk-mart/storage-app/public || ! -d /srv/atk-mart/storage-app/pr
 fi
 
 docker compose --env-file .env.production \
-    -f docker-compose.prod.vps2.yml up -d
+    -f docker-compose.prod.vps2.yml build app nginx
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps2.yml up -d --remove-orphans
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps2.yml exec -T app test -f /var/www/html/public/index.php
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps2.yml exec -T app php artisan wilayah:ensure-seeded
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps2.yml exec -T app php artisan optimize
 
 echo "Docker Compose VPS 2 berhasil dijalankan."

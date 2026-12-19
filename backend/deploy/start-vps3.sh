@@ -25,6 +25,15 @@ if [[ "$FS_TYPE" != "nfs4" && "$FS_TYPE" != "nfs" ]]; then
 fi
 
 docker compose --env-file .env.production \
-    -f docker-compose.prod.vps3.yml up -d
+    -f docker-compose.prod.vps3.yml build app nginx
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps3.yml up -d --remove-orphans
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps3.yml exec -T app test -f /var/www/html/public/index.php
+
+docker compose --env-file .env.production \
+    -f docker-compose.prod.vps3.yml exec -T app php artisan optimize
 
 echo "Docker Compose VPS 3 berhasil dijalankan."
