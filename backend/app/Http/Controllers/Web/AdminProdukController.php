@@ -21,7 +21,7 @@ class AdminProdukController extends Controller
         $q = trim((string) $request->query('q', ''));
         $kategori = trim((string) $request->query('kategori', ''));
 
-        $query = Produk::query()->orderByDesc('created_at');
+        $query = Produk::query()->orderByDesc('created_at')->orderByDesc('id');
         if ($q !== '') {
             $query->where('nama', 'like', "%{$q}%");
         }
