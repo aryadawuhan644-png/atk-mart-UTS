@@ -147,8 +147,16 @@ jobs:
           RABBITMQ_DEFAULT_USER: "atk_mart_app"
           RABBITMQ_DEFAULT_PASS: "ci_dummy_rmq_password"
         run: |
+          CREATED_DUMMY_ENV=false
+          if [ ! -f .env.production ]; then
+            cp .env.production.example .env.production
+            CREATED_DUMMY_ENV=true
+          fi
           docker compose -f docker-compose.prod.vps2.yml config -q
           docker compose -f docker-compose.prod.vps3.yml config -q
+          if [ "$CREATED_DUMMY_ENV" = "true" ]; then
+            rm -f .env.production
+          fi
 
   flutter-test:
     name: Flutter Test
