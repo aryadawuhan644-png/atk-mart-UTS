@@ -193,3 +193,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 189. use existing AppRadius constants for consistent corners.
 - [ ] 190. reuse existing AppDecor helpers for cards.
 - [ ] 191. preserve loading empty and error states.
+- [ ] 192. keep keyboard and input focus behavior predictable.
