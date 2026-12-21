@@ -254,8 +254,8 @@ class _AlamatCard extends StatelessWidget {
                               color: AppColors.textPrimary,
                             ),
                             constraints: const BoxConstraints(
-                              minWidth: 34,
-                              minHeight: 34,
+                              minWidth: 48,
+                              minHeight: 48,
                             ),
                             padding: EdgeInsets.zero,
                             onPressed: onEdit,
@@ -268,8 +268,8 @@ class _AlamatCard extends StatelessWidget {
                               color: AppColors.danger,
                             ),
                             constraints: const BoxConstraints(
-                              minWidth: 34,
-                              minHeight: 34,
+                              minWidth: 48,
+                              minHeight: 48,
                             ),
                             padding: EdgeInsets.zero,
                             onPressed: onDelete,
