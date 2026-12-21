@@ -219,3 +219,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 215. preserve navigation behavior for the main buyer flow.
 - [ ] 216. preserve navigation behavior for the main manager flow.
 - [ ] 217. avoid adding a new production dependency.
+- [ ] 218. keep each commit atomic and independently reversible.
