@@ -337,7 +337,7 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
                               style: TextButton.styleFrom(
                                 foregroundColor: const Color(0xFFB91C1C),
                                 padding: const EdgeInsets.symmetric(horizontal: 8),
-                                minimumSize: const Size(0, 32),
+                                minimumSize: const Size(0, 48),
                               ),
                               onPressed: _refresh,
                               child: const Text(

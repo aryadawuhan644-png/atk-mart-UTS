@@ -236,6 +236,11 @@ void main() {
 
       // Verifikasi tampilan error
       expect(find.text('Coba Lagi'), findsOneWidget);
+      final retryButton = find.ancestor(
+        of: find.text('Coba Lagi'),
+        matching: find.byType(TextButton),
+      );
+      expect(tester.getSize(retryButton).height, greaterThanOrEqualTo(48));
 
       // Perbaiki koneksi/mock dan tekan coba lagi
       shouldFail = false;
