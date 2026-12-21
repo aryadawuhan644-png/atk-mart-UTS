@@ -512,7 +512,7 @@ class _CartItemCard extends StatelessWidget {
                 ),
                 tooltip: 'Hapus item',
                 padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 34, minHeight: 34),
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 onPressed: isProcessing ? null : onDelete,
               ),
             ],
@@ -526,7 +526,7 @@ class _CartItemCard extends StatelessWidget {
             children: [
               // Pill Quantity Stepper (konsisten dengan Detail Produk)
               Container(
-                height: 36,
+                height: 48,
                 decoration: BoxDecoration(
                   color: AppColors.background,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -547,7 +547,7 @@ class _CartItemCard extends StatelessWidget {
                       ),
                       padding: EdgeInsets.zero,
                       constraints:
-                          const BoxConstraints(minWidth: 34, minHeight: 34),
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
                       onPressed: isProcessing ? null : onDecrease,
                     ),
                     ConstrainedBox(
@@ -571,7 +571,7 @@ class _CartItemCard extends StatelessWidget {
                       ),
                       padding: EdgeInsets.zero,
                       constraints:
-                          const BoxConstraints(minWidth: 34, minHeight: 34),
+                          const BoxConstraints(minWidth: 48, minHeight: 48),
                       onPressed: isProcessing ? null : onIncrease,
                     ),
                   ],
