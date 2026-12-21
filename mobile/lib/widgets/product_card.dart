@@ -259,7 +259,7 @@ class _ProductStatusBadge extends StatelessWidget {
         child: Text(
           label,
           style: TextStyle(
-            fontSize: 9,
+            fontSize: 10,
             fontWeight: FontWeight.w700,
             color: isAmber ? AppColors.warning : AppColors.danger,
           ),
