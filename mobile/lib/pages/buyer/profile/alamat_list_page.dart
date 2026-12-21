@@ -234,8 +234,8 @@ class _AlamatCard extends StatelessWidget {
                                   horizontal: 8,
                                   vertical: 4,
                                 ),
-                                minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(0, 48),
+                                tapTargetSize: MaterialTapTargetSize.padded,
                               ),
                               onPressed: onSetDefault,
                               child: const Text(
