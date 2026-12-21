@@ -837,7 +837,7 @@ class _FloatingCartPill extends StatelessWidget {
               tooltip: 'Tutup bar sementara',
               onPressed: onDismiss,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
             ),
             const SizedBox(width: 6),
           ],
