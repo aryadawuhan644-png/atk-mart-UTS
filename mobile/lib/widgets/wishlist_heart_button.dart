@@ -61,23 +61,25 @@ class _WishlistHeartButtonState extends State<WishlistHeartButton> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: _handleTap,
-        child: widget.withSurface
-            ? Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: AppColors.surface.withValues(alpha: 0.94),
-                  shape: BoxShape.circle,
-                  boxShadow: AppDecor.softShadow,
-                ),
-                alignment: Alignment.center,
-                child: icon,
-              )
-            : SizedBox(
-                width: 34,
-                height: 34,
-                child: Center(child: icon),
+        child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: widget.withSurface
+                    ? Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.surface.withValues(alpha: 0.94),
+                          shape: BoxShape.circle,
+                          boxShadow: AppDecor.softShadow,
+                        ),
+                        alignment: Alignment.center,
+                        child: icon,
+                      )
+                    : icon,
               ),
+        ),
       ),
     );
   }
