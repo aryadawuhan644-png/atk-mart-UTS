@@ -158,3 +158,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 154. verify contrast for text and semantic status colors.
 - [ ] 155. preserve navigation behavior for the main buyer flow.
 - [ ] 156. preserve navigation behavior for the main manager flow.
+- [ ] 157. avoid adding a new production dependency.
