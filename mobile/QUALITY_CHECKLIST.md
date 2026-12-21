@@ -43,3 +43,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 039. document only facts that can be verified in mobile code.
 - [ ] 040. add a focused test for every behavior-changing edit.
 - [ ] 041. confirm the mobile UI remains unchanged in behavior.
+- [ ] 042. preserve existing API request and response contracts.
