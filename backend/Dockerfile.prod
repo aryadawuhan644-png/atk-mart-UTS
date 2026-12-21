@@ -1,3 +1,4 @@
+
 FROM php:8.3-fpm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -23,7 +24,11 @@ RUN composer install \
 
 COPY . .
 
+RUN find public -type d -exec chmod 755 {} \; \
+    && find public -type f -exec chmod 644 {} \;
+
 RUN rm -f bootstrap/cache/*.php
+
 RUN composer dump-autoload --no-dev --optimize --no-scripts \
     && php artisan package:discover --ansi \
     && mkdir -p storage/framework/cache storage/framework/sessions \
@@ -53,4 +58,8 @@ RUN printf '%s\n' \
     > /usr/local/etc/php-fpm.d/zz-production.conf
 
 EXPOSE 9000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+    CMD test -f /var/www/html/public/index.php && kill -0 1 || exit 1
+
 CMD ["php-fpm"]

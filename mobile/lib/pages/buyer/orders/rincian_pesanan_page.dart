@@ -281,37 +281,49 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                         ],
                       ),
                       const SizedBox(height: 10),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Nomor Pesanan',
-                            style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
-                          ),
-                          SelectableText(
-                            order.nomorPesanan,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0B2342),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            const Text(
+                              'Nomor Pesanan',
+                              style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
                             ),
-                          ),
-                        ],
+                            SelectableText(
+                              order.nomorPesanan,
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0B2342),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                       if (order.createdAt != null) ...[
                         const SizedBox(height: 8),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Text(
-                              'Waktu Pemesanan',
-                              style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
-                            ),
-                            Text(
-                              order.createdAt!,
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF172033)),
-                            ),
-                          ],
+                        SizedBox(
+                          width: double.infinity,
+                          child: Wrap(
+                            alignment: WrapAlignment.spaceBetween,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              const Text(
+                                'Waktu Pemesanan',
+                                style: TextStyle(fontSize: 13, color: Color(0xFF6B7280)),
+                              ),
+                              Text(
+                                order.createdAt!,
+                                style: const TextStyle(fontSize: 13, color: Color(0xFF172033)),
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                       if (order.status == 'menunggu_stok') ...[
@@ -395,7 +407,10 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                                     ),
                                   ],
                                   const SizedBox(height: 4),
-                                  Row(
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 2,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         '${item.jumlah} × ${_formatRupiah(item.hargaSatuan)}',
@@ -404,8 +419,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                                           color: AppColors.textSecondary,
                                         ),
                                       ),
-                                      if (hasDiscount) ...[
-                                        const SizedBox(width: 6),
+                                      if (hasDiscount)
                                         Text(
                                           _formatRupiah(item.hargaNormal),
                                           style: TextStyle(
@@ -414,7 +428,6 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                                             color: Colors.grey.shade400,
                                           ),
                                         ),
-                                      ],
                                     ],
                                   ),
                                 ],
@@ -487,26 +500,32 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                         padding: EdgeInsets.symmetric(vertical: 14),
                         child: Divider(height: 1, color: AppColors.border),
                       ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Total Pembayaran',
-                            style: TextStyle(
-                              fontSize: 15,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF172033),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          spacing: 8,
+                          runSpacing: 4,
+                          children: [
+                            const Text(
+                              'Total Pembayaran',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF172033),
+                              ),
                             ),
-                          ),
-                          Text(
-                            _formatRupiah(order.total),
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF0B2342),
+                            Text(
+                              _formatRupiah(order.total),
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF0B2342),
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -523,7 +542,7 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Container(
-                              margin: const EdgeInsets.only(top: 2),
+                              margin: const EdgeInsets.only(top: 4),
                               width: 10,
                               height: 10,
                               decoration: const BoxDecoration(
@@ -536,26 +555,32 @@ class _RincianPesananPageState extends ConsumerState<RincianPesananPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                    children: [
-                                      Text(
-                                        h.statusBaru.replaceAll('_', ' ').toUpperCase(),
-                                        style: const TextStyle(
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.bold,
-                                          color: Color(0xFF172033),
-                                        ),
-                                      ),
-                                      if (h.createdAt != null)
+                                  SizedBox(
+                                    width: double.infinity,
+                                    child: Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      crossAxisAlignment: WrapCrossAlignment.center,
+                                      spacing: 8,
+                                      runSpacing: 2,
+                                      children: [
                                         Text(
-                                          h.createdAt!,
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            color: Colors.grey.shade500,
+                                          h.statusBaru.replaceAll('_', ' ').toUpperCase(),
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.bold,
+                                            color: Color(0xFF172033),
                                           ),
                                         ),
-                                    ],
+                                        if (h.createdAt != null)
+                                          Text(
+                                            h.createdAt!,
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              color: Colors.grey.shade500,
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
