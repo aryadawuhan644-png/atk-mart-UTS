@@ -71,7 +71,7 @@ class NotificationItemCard extends StatelessWidget {
 
     return Container(
       decoration: AppDecor.tile(
-        color: isUnread ? const Color(0xFFF3F7FD) : AppColors.surface,
+        color: isUnread ? AppColors.primarySoft : AppColors.surface,
         border: isUnread
             ? Border.all(color: AppColors.primary.withValues(alpha: 0.18))
             : null,
