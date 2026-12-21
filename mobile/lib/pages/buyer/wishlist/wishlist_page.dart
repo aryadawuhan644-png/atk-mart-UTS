@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../api/models/product.dart';
+import '../../../core/formatters.dart';
 import '../../../core/motion.dart';
 import '../../../providers/cart_provider.dart';
 import '../../../providers/wishlist_provider.dart';
@@ -33,7 +34,19 @@ class _WishlistPageState extends ConsumerState<WishlistPage> {
   }
 
   Future<void> _addToCart(Product p) async {
-    await ref.read(cartProvider.notifier).tambahProduk(p.id, 1);
+    try {
+      await ref.read(cartProvider.notifier).tambahProduk(p.id, 1);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(formatAppErrorMessage(error)),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+      return;
+    }
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(

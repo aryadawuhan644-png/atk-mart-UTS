@@ -76,6 +76,53 @@ void main() {
     expect(find.text('Produk tidak tersedia'), findsOneWidget);
   });
 
+  testWidgets('WishlistPage menampilkan error saat tambah keranjang gagal', (tester) async {
+    LayananApi.setMockClient(MockClient((req) async {
+      if (req.url.path.endsWith('/wishlist') && req.method == 'GET') {
+        return http.Response(
+          jsonEncode({
+            'status': 'sukses',
+            'code': '200',
+            'data': [
+              {
+                'id': 1,
+                'produk_id': 10,
+                'produk': {
+                  'id': 10,
+                  'nama': 'Pulpen Gel Biru',
+                  'kategori': 'Alat Tulis',
+                  'harga': 5000,
+                  'stok': 10,
+                  'tersedia': true,
+                  'pre_order': false,
+                },
+              },
+            ],
+          }),
+          200,
+        );
+      }
+      if (req.url.path.endsWith('/keranjang') && req.method == 'POST') {
+        return http.Response(jsonEncode({'message': 'Server error'}), 500);
+      }
+      return http.Response(jsonEncode({'status': 'sukses', 'data': {}}), 200);
+    }));
+
+    await tester.pumpWidget(
+      const ProviderScope(
+        child: MaterialApp(home: WishlistPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ Keranjang'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Terjadi kendala pada server (500). Silakan coba beberapa saat lagi.'),
+      findsOneWidget,
+    );
+  });
+
   test('WishlistNotifier sinkronisasi dan toggle favorit bekerja dengan benar', () async {
     bool isAdded = false;
     LayananApi.setMockClient(MockClient((req) async {
