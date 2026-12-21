@@ -15,8 +15,10 @@ abstract final class AppColors {
   static const successSoft = Color(0xFFECFDF5);
   static const warning = Color(0xFFB45309);
   static const warningSoft = Color(0xFFFFFBEB);
+  static const warningBorder = Color(0xFFFDE68A);
   static const danger = Color(0xFFB91C1C);
   static const dangerSoft = Color(0xFFFEF2F2);
+  static const dangerBorder = Color(0xFFFECACA);
 
   // ── Alias untuk backward-compat internal ─────────────────────────────────
   static const primaryDark = Color(0xFF061829);

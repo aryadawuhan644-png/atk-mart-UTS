@@ -249,10 +249,10 @@ class _ProductStatusBadge extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2.5),
         decoration: BoxDecoration(
-          color: isAmber ? const Color(0xFFFFFBEB) : const Color(0xFFFEF2F2),
+          color: isAmber ? AppColors.warningSoft : AppColors.dangerSoft,
           borderRadius: BorderRadius.circular(5),
           border: Border.all(
-            color: isAmber ? const Color(0xFFFDE68A) : const Color(0xFFFECACA),
+            color: isAmber ? AppColors.warningBorder : AppColors.dangerBorder,
             width: 0.8,
           ),
         ),
@@ -261,7 +261,7 @@ class _ProductStatusBadge extends StatelessWidget {
           style: TextStyle(
             fontSize: 9,
             fontWeight: FontWeight.w700,
-            color: isAmber ? const Color(0xFFB45309) : const Color(0xFFB91C1C),
+            color: isAmber ? AppColors.warning : AppColors.danger,
           ),
         ),
       );
