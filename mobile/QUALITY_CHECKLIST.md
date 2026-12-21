@@ -101,3 +101,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 097. avoid adding a new production dependency.
 - [ ] 098. keep each commit atomic and independently reversible.
 - [ ] 099. document only facts that can be verified in mobile code.
+- [ ] 100. add a focused test for every behavior-changing edit.
