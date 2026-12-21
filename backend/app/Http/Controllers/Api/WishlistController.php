@@ -21,8 +21,6 @@ class WishlistController extends Controller
             ->filter(fn (Wishlist $w) => $w->produk !== null)
             ->map(function (Wishlist $w) {
                 $p = $w->produk;
-                $gambarUrl = $p->gambar ? url("/api/produk/{$p->id}/gambar") : null;
-
                 return [
                     'id' => (int) $w->id,
                     'produk_id' => (int) $p->id,
@@ -35,8 +33,8 @@ class WishlistController extends Controller
                         'stok' => (int) $p->stok,
                         'tersedia' => (bool) $p->tersedia,
                         'pre_order' => (bool) $p->pre_order,
-                        'gambar' => $gambarUrl,
-                        'gambar_url' => $gambarUrl,
+                        'gambar' => $p->gambar,
+                        'gambar_url' => $p->gambar_url,
                     ],
                 ];
             })

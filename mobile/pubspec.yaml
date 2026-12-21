@@ -32,15 +32,8 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
 
-
 flutter:
   uses-material-design: true
-<<<<<<< HEAD
-  assets:
-    - assets/config/
-    - assets/images/
-=======
   # assets/config/ (env.json berisi URL/token lokal) sengaja tidak dibundel ke APK.
   # Gunakan --dart-define=API_BASE_URL=... (lihat dart_defines/).
 
->>>>>>> 9f27d9812421fd212f7d13d682e8a8cf98f090b1

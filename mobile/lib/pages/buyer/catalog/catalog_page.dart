@@ -46,7 +46,6 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
 
   final Set<int> _animatingAddedProductIds = <int>{};
   bool _isCartDismissed = false;
-  int _promosiRefreshTick = 0;
 
   Future<void> _loadKategori() async {
     if (_isLoadingKategori) return;
@@ -77,11 +76,6 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
   }
 
   Future<void> handleReload() async {
-    if (mounted) {
-      setState(() {
-        _promosiRefreshTick++;
-      });
-    }
     await Future.wait([
       ref.read(catalogProvider.notifier).refresh(),
       _loadKategori(),
@@ -542,7 +536,6 @@ class ProdukListPageState extends ConsumerState<ProdukListPage> {
                                 // ── Banner Carousel & Spotlight ─────────────────────
                                 SliverToBoxAdapter(
                                   child: CatalogPromosiSection(
-                                    refreshTick: _promosiRefreshTick,
                                     onProductTap: (produk) async {
                                       await AppNav.push(
                                         context,
