@@ -49,3 +49,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 045. run focused Flutter formatting when source is changed.
 - [ ] 046. run flutter analyze for the mobile project.
 - [ ] 047. run the smallest relevant widget or unit test.
+- [ ] 048. use existing AppColors constants for mobile styling.
