@@ -248,3 +248,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 244. avoid touching backend database or production configuration.
 - [ ] 245. run focused Flutter formatting when source is changed.
 - [ ] 246. run flutter analyze for the mobile project.
+- [ ] 247. run the smallest relevant widget or unit test.
