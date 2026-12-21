@@ -76,3 +76,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 072. keep keyboard and input focus behavior predictable.
 - [ ] 073. provide concise accessible labels for controls.
 - [ ] 074. verify contrast for text and semantic status colors.
+- [ ] 075. preserve navigation behavior for the main buyer flow.
