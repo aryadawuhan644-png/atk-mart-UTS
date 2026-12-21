@@ -140,3 +140,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 136. preserve navigation behavior for the main manager flow.
 - [ ] 137. avoid adding a new production dependency.
 - [ ] 138. keep each commit atomic and independently reversible.
+- [ ] 139. document only facts that can be verified in mobile code.
