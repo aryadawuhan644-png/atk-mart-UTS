@@ -115,8 +115,8 @@ class _CircleNavButton extends StatelessWidget {
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           child: Container(
-            width: 40,
-            height: 40,
+            width: 48,
+            height: 48,
             decoration: BoxDecoration(
               color: AppColors.surface.withValues(alpha: 0.94),
               shape: BoxShape.circle,
