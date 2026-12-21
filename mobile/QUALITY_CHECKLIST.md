@@ -206,3 +206,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 202. preserve existing API request and response contracts.
 - [ ] 203. verify the change stays within the mobile folder.
 - [ ] 204. avoid touching backend database or production configuration.
+- [ ] 205. run focused Flutter formatting when source is changed.
