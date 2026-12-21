@@ -162,3 +162,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 158. keep each commit atomic and independently reversible.
 - [ ] 159. document only facts that can be verified in mobile code.
 - [ ] 160. add a focused test for every behavior-changing edit.
+- [ ] 161. confirm the mobile UI remains unchanged in behavior.
