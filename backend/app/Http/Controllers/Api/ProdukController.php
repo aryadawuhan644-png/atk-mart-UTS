@@ -374,6 +374,7 @@ class ProdukController extends Controller
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',
@@ -480,6 +481,7 @@ class ProdukController extends Controller
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',
@@ -532,6 +534,7 @@ class ProdukController extends Controller
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',
@@ -572,6 +575,7 @@ class ProdukController extends Controller
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',

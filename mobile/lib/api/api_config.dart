@@ -9,6 +9,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 class ApiConfig {
+  static const String _localConfigAsset = 'assets/config/env.json';
+
   static const String _rawBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: '',
@@ -38,17 +40,14 @@ class ApiConfig {
   /// Inisialisasi konfigurasi lokal dari asset env.json jika tersedia.
   /// Dipanggil saat bootstrap aplikasi di main().
   static Future<void> initLocalConfig() async {
-    String jsonStr;
-    try {
-      jsonStr = await rootBundle.loadString('assets/config/env.json');
-    } on FlutterError {
-      return;
-    }
+    final assetManifest = await AssetManifest.loadFromAssetBundle(rootBundle);
+    if (!assetManifest.listAssets().contains(_localConfigAsset)) return;
 
+    final jsonStr = await rootBundle.loadString(_localConfigAsset);
     final decoded = jsonDecode(jsonStr);
     if (decoded is! Map<String, dynamic>) {
       throw const FormatException(
-        'assets/config/env.json harus berisi object JSON.',
+        '$_localConfigAsset harus berisi object JSON.',
       );
     }
 

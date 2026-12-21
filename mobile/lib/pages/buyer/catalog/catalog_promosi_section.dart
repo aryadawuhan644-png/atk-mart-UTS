@@ -6,19 +6,21 @@ import '../../../api/layanan_api.dart';
 import '../../../api/models/product.dart';
 import '../../../core/image_utils.dart';
 import '../../../core/motion.dart';
-import '../../../main.dart' show SessionPengguna;
+import '../../../main.dart' show SessionPengguna, produkUpdateNotifier;
 import '../../../providers/wishlist_provider.dart';
 import '../../../theme/app_theme.dart';
-import '../../../widgets/produk_image_widget.dart';
+import '../../../widgets/produk_image_widget.dart' show ProdukImageWidget;
 import '../../../widgets/skeleton.dart';
 import '../../../widgets/wishlist_heart_button.dart';
 
 class CatalogPromosiSection extends ConsumerStatefulWidget {
   final void Function(Product product) onProductTap;
+  final int refreshTick;
 
   const CatalogPromosiSection({
     super.key,
     required this.onProductTap,
+    this.refreshTick = 0,
   });
 
   @override
@@ -51,16 +53,31 @@ class _CatalogPromosiSectionState extends ConsumerState<CatalogPromosiSection> {
   void initState() {
     super.initState();
     _spotlightScrollController.addListener(_onSpotlightScroll);
+    produkUpdateNotifier.addListener(_onProdukUpdated);
     _load();
   }
 
   @override
+  void didUpdateWidget(covariant CatalogPromosiSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.refreshTick != oldWidget.refreshTick) {
+      _load();
+    }
+  }
+
+  @override
   void dispose() {
+    produkUpdateNotifier.removeListener(_onProdukUpdated);
     _spotlightScrollController.removeListener(_onSpotlightScroll);
     _spotlightScrollController.dispose();
     _activeSpotlightIndex.dispose();
     _pageController.dispose();
     super.dispose();
+  }
+
+  void _onProdukUpdated() {
+    if (!mounted) return;
+    _load();
   }
 
   void _onSpotlightScroll() {
@@ -719,7 +736,7 @@ class _CatalogPromosiSectionState extends ConsumerState<CatalogPromosiSection> {
                   child: _SpotlightProductCard(
                     width: _spotlightCardWidth,
                     product: p,
-                    imageUrl: p.gambar ?? '',
+                    imageUrl: p.gambar,
                     formattedPrice: _rupiah.format(p.harga),
                     isWishlisted: isWishlisted,
                     onTap: () => widget.onProductTap(p),
@@ -749,7 +766,7 @@ class _SpotlightProductCard extends StatelessWidget {
 
   final double width;
   final Product product;
-  final String imageUrl;
+  final String? imageUrl;
   final String formattedPrice;
   final bool isWishlisted;
   final VoidCallback onTap;
@@ -826,7 +843,7 @@ class _SpotlightProductCard extends StatelessWidget {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: ProdukImageWidget(
-                  imageUrl: imageUrl.isNotEmpty ? imageUrl : null,
+                  imageUrl: imageUrl,
                   borderRadius: BorderRadius.circular(14),
                 ),
               ),
