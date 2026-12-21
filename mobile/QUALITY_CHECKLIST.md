@@ -67,3 +67,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 063. verify the change stays within the mobile folder.
 - [ ] 064. avoid touching backend database or production configuration.
 - [ ] 065. run focused Flutter formatting when source is changed.
+- [ ] 066. run flutter analyze for the mobile project.
