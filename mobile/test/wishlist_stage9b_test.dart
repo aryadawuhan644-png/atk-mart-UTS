@@ -74,6 +74,13 @@ void main() {
     expect(find.text('Pulpen Gel Biru'), findsOneWidget);
     expect(find.text('Spidol Habis'), findsOneWidget);
     expect(find.text('Produk tidak tersedia'), findsOneWidget);
+    final addToCartButton = find
+        .ancestor(
+          of: find.text('+ Keranjang').first,
+          matching: find.byType(ElevatedButton),
+        )
+        .first;
+    expect(tester.getSize(addToCartButton).height, greaterThanOrEqualTo(48));
   });
 
   testWidgets('WishlistPage menampilkan error saat tambah keranjang gagal', (tester) async {

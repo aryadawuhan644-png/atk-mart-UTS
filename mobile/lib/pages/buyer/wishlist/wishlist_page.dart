@@ -314,7 +314,7 @@ class _WishlistItemCard extends StatelessWidget {
                                 horizontal: 12,
                                 vertical: 8,
                               ),
-                              minimumSize: const Size(0, 34),
+                              minimumSize: const Size(0, 48),
                               shape: RoundedRectangleBorder(
                                 borderRadius:
                                     BorderRadius.circular(AppRadius.pill),
