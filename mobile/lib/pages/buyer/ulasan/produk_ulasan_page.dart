@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../api/layanan_api.dart';
+import '../../../core/formatters.dart';
 import '../../../theme/app_theme.dart';
 import '../../../widgets/skeleton.dart';
 import '../../../widgets/state_views.dart';
@@ -25,6 +26,7 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
   int? _filterRating;
   bool _withPhoto = false;
   List<Map<String, dynamic>> _items = [];
+  String? _error;
 
   @override
   void initState() {
@@ -33,7 +35,10 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
   }
 
   Future<void> _load() async {
-    setState(() => _loading = true);
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
       final data = await LayananApi.ambilUlasanProduk(
         widget.produkId,
@@ -49,8 +54,12 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
         _items = rawItems.cast<Map<String, dynamic>>();
         _loading = false;
       });
-    } catch (_) {
-      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = formatAppErrorMessage(error);
+      });
     }
   }
 
@@ -167,7 +176,12 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
               Expanded(
                 child: _loading
                     ? const ListSkeleton(count: 4)
-                    : _items.isEmpty
+                    : _error != null && _items.isEmpty
+                        ? AppErrorState(
+                            message: _error!,
+                            onRetry: _load,
+                          )
+                        : _items.isEmpty
                         ? const AppEmptyState(
                             icon: Icons.rate_review_outlined,
                             title: 'Belum ada ulasan.',

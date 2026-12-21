@@ -57,6 +57,51 @@ void main() {
     expect(find.text('5 ★'), findsNWidgets(2));
   });
 
+  testWidgets('ProdukUlasanPage menampilkan error dan dapat mencoba lagi', (tester) async {
+    var shouldFail = true;
+    LayananApi.setMockClient(MockClient((req) async {
+      if (shouldFail) {
+        return http.Response('Internal Server Error', 500);
+      }
+      return http.Response(
+        jsonEncode({
+          'status': 'sukses',
+          'code': '200',
+          'data': {
+            'summary': {'rating_rata_rata': 5, 'total_ulasan': 1},
+            'items': [
+              {
+                'id': 1,
+                'produk_id': 10,
+                'rating': 5,
+                'komentar': 'Ulasan setelah berhasil dimuat',
+                'nama_pembeli': 'Budi',
+                'fotos': [],
+              },
+            ],
+          },
+        }),
+        200,
+      );
+    }));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ProdukUlasanPage(produkId: 10, namaProduk: 'Pulpen Gel'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Terjadi kendala pada server (500). Silakan coba beberapa saat lagi.'), findsOneWidget);
+    expect(find.text('Belum ada ulasan.'), findsNothing);
+
+    shouldFail = false;
+    await tester.tap(find.text('Coba lagi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ulasan setelah berhasil dimuat'), findsOneWidget);
+  });
+
   testWidgets('UlasanFormPage merender rating bintang dan kolom komentar', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
