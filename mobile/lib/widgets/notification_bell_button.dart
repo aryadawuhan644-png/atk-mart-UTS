@@ -61,7 +61,9 @@ class NotificationBellButton extends ConsumerWidget {
         : 0;
 
     return IconButton(
-      tooltip: 'Notifikasi',
+      tooltip: unreadCount > 0
+          ? 'Notifikasi, $unreadCount belum dibaca'
+          : 'Notifikasi',
       onPressed: () => _handleTap(context, ref),
       icon: NotificationBadgeIcon(
         unreadCount: unreadCount,
