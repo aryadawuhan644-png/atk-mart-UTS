@@ -42,8 +42,8 @@ Widget buildOrderStatusBadge(String status) {
       label = 'DIPROSES';
       break;
     case 'dikirim':
-      bg = const Color(0xFFF3E8FF);
-      text = const Color(0xFF7E22CE);
+      bg = AppColors.accentEarthSoft;
+      text = AppColors.accentEarth;
       label = 'DIKIRIM';
       break;
     case 'selesai':

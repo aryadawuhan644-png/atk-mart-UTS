@@ -25,6 +25,7 @@ abstract final class AppColors {
   static const accent = primary;
   static const accentWarm = warning;
   static const accentEarth = Color(0xFF955A0B);
+  static const accentEarthSoft = Color(0xFFFFF2D6);
   static const surfaceMuted = primarySoft;
 
   // ── Light Clean Premium: aksen emerald, studio & skeleton ────────────────
