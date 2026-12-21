@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:atkmart_mobile/api/api_config.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   setUp(() {
     ApiConfig.clearCustomToken();
     ApiConfig.setActiveRole('pembeli');
@@ -14,6 +16,11 @@ void main() {
   });
 
   group('ApiConfig Tests', () {
+    test('missing local config asset is ignored', () async {
+      await ApiConfig.initLocalConfig();
+      expect(ApiConfig.baseUrl, contains('8000/api'));
+    });
+
     test('baseUrl default for desktop/fallback is 127.0.0.1:8000/api', () {
       expect(ApiConfig.baseUrl, contains('8000/api'));
     });
