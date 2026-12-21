@@ -155,3 +155,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 151. preserve loading empty and error states.
 - [ ] 152. keep keyboard and input focus behavior predictable.
 - [ ] 153. provide concise accessible labels for controls.
+- [ ] 154. verify contrast for text and semantic status colors.
