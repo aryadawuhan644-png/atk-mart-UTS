@@ -310,8 +310,75 @@ void main() {
       expect(find.text('ATK-20261122-00101'), findsWidgets);
       expect(find.text('Buku Tulis Sidu 38 Lembar'), findsOneWidget);
       expect(find.text('Rp 32.000'), findsWidgets);
-      expect(find.text('Simulasi ATM'), findsOneWidget);
-      expect(find.text('Saya Sudah Bayar'), findsOneWidget);
+      expect(find.text('Bayar / Lihat Instruksi'), findsOneWidget);
+      expect(find.text('Batalkan Pesanan'), findsOneWidget);
+    });
+
+    testWidgets('Riwayat Status Transaksi tidak overflow pada layar sempit untuk status panjang', (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final longStatusData = {
+        ...sampleDetailData,
+        'riwayat_status': [
+          {
+            'id': 1,
+            'pesanan_id': 101,
+            'status_lama': null,
+            'status_baru': 'menunggu_pembayaran',
+            'catatan': 'Pesanan dibuat oleh pembeli',
+            'aktor': 'Pembeli',
+            'created_at': '2026-12-19 11:40:33 WIB',
+          },
+          {
+            'id': 2,
+            'pesanan_id': 101,
+            'status_lama': 'menunggu_pembayaran',
+            'status_baru': 'menunggu_konfirmasi_pembayaran_admin',
+            'catatan': 'Bukti transfer sedang diperiksa',
+            'aktor': 'Sistem',
+            'created_at': '2026-12-19 11:45:00 WIB',
+          },
+        ],
+      };
+
+      final mockClient = MockClient((request) async {
+        if (request.url.path == '/api/pesanan/101') {
+          return http.Response(
+            jsonEncode({
+              'status': 'sukses',
+              'code': '200',
+              'data': longStatusData,
+            }),
+            200,
+          );
+        }
+        return http.Response('Not Found', 404);
+      });
+
+      LayananApi.setMockClient(mockClient);
+
+      await tester.pumpWidget(
+        const ProviderScope(
+          child: MaterialApp(
+            home: RincianPesananPage(
+              pesananId: 101,
+              nomorPesanan: 'ATK-20261122-00101',
+              isPengelola: false,
+            ),
+          ),
+        ),
+      );
+
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(tester.takeException(), isNull);
+      expect(find.text('MENUNGGU PEMBAYARAN'), findsWidgets);
+      expect(find.text('2026-12-19 11:40:33 WIB'), findsOneWidget);
+      expect(find.text('MENUNGGU KONFIRMASI PEMBAYARAN ADMIN'), findsOneWidget);
     });
   });
 }

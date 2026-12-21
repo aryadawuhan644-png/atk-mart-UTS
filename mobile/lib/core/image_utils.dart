@@ -36,9 +36,13 @@ String? resolveImageUrl(String? rawUrl) {
           imgUri.host == targetHost;
 
       if (isBackendPath || isLocalOrPrivate) {
-        return imgUri
-            .replace(scheme: targetScheme, host: targetHost, port: targetPort)
-            .toString();
+        return Uri(
+            scheme: targetScheme,
+            host: targetHost,
+            port: targetPort,
+            path: imgUri.path,
+            query: imgUri.hasQuery ? imgUri.query : null,
+        ).toString();
       }
       return trimmed;
     }

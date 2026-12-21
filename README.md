@@ -12,14 +12,13 @@ Proyek ini disusun sebagai Tugas Pengganti UTS mata kuliah Pemrograman Aplikasi 
 2. [Domain Bisnis dan Aturan Bisnis Khas](#2-domain-bisnis-dan-aturan-bisnis-khas)
 3. [Cara Menjalankan Backend](#3-cara-menjalankan-backend)
 4. [Cara Menjalankan Aplikasi Flutter](#4-cara-menjalankan-aplikasi-flutter)
-5. [Alamat Server untuk Emulator](#5-alamat-server-untuk-emulator)
-6. [Akun Uji (Token Statis)](#6-akun-uji-token-statis)
+5. [Alamat Server untuk Emulator & Produksi](#5-alamat-server-untuk-emulator--produksi)
+6. [Autentikasi (Sanctum & Fallback Demo)](#6-autentikasi-sanctum--fallback-demo)
 7. [Daftar Endpoint Ringkas](#7-daftar-endpoint-ringkas)
-8. [Informasi Tambahan](#9-informasi-tambahan)
+8. [Arsitektur Produksi, RabbitMQ, Backup & Dokumentasi](#8-arsitektur-produksi-rabbitmq-backup--dokumentasi)
+9. [Informasi Tambahan](#9-informasi-tambahan)
 
 ---
-
-## 1. Identitas Kelompok
 
 ## 1. Identitas Kelompok
 
@@ -74,11 +73,11 @@ Status `dibatalkan` hanya dapat dicapai dari `menunggu_pembayaran` dan `menunggu
 
 ### Teknologi yang Digunakan
 
-**Backend:** Laravel, PHP, MySQL, REST API, Bearer Token Authentication
+**Backend:** Laravel 12, PHP, MySQL 8.4, REST API, Laravel Sanctum, RabbitMQ (`php-amqplib`, Transactional Outbox, Manual ACK, Retry & DLQ)
 
-**Frontend:** Flutter, Dart, paket `http`, Image Picker
+**Frontend:** Flutter (Android), Dart, Riverpod, `http`, `flutter_secure_storage`, `image_picker`
 
-**Tools:** Visual Studio Code, Laragon, Postman, Git & GitHub, phpMyAdmin
+**Infrastruktur & Backup:** Docker, Nginx (Load Balancer + HTTPS Certbot), 3 VPS Ubuntu 24.04 LTS, NFS Shared Storage, `rclone` (`gdrive-crypt`)
 
 ### Struktur Folder
 
@@ -201,85 +200,45 @@ cd mobile
 flutter pub get
 ```
 
-3. Atur alamat server API pada file berikut (**di sinilah alamat server diubah**):
-
-```text
-mobile/assets/config/env.json
-```
-
-Contoh isi file:
-
-```json
-{
-  "active_role": "pembeli",
-  "token_pembeli": "token-pembeli-atk-mart-2026",
-  "token_pengelola": "token-pengelola-atk-mart-2026",
-  "api_base_url": "http://127.0.0.1:8000/api"
-}
-```
-
-Nilai `api_base_url` disesuaikan dengan tempat aplikasi dijalankan (lihat bagian 5).
-
-4. Jalankan aplikasi:
+3. Konfigurasi alamat API dilakukan melalui `--dart-define`:
 
 ```powershell
-flutter run
+# Pengembangan lokal (emulator Android)
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8000/api
+
+# Pengembangan lokal (Chrome / Desktop)
+flutter run -d chrome --dart-define=API_BASE_URL=http://127.0.0.1:8000/api
+
+# Build produksi (WAJIB HTTPS & release keystore produksi)
+flutter build apk --release --dart-define=API_BASE_URL=https://<domain-produksi>/api
 ```
 
-Untuk menjalankan melalui Chrome:
+> File lokal `mobile/assets/config/env.json` tidak lagi dibundel ke dalam build aplikasi dan diabaikan oleh `.gitignore`.
 
-```powershell
-flutter run -d chrome
-```
+## 5. Alamat Server untuk Emulator & Produksi
 
-## 5. Alamat Server untuk Emulator
+Saat aplikasi dijalankan di **emulator Android**, alamat `127.0.0.1` merujuk ke emulator itu sendiri, bukan ke laptop yang menjalankan Laravel. Gunakan `--dart-define=API_BASE_URL=...` sesuai lingkungan:
 
-Saat aplikasi dijalankan di **emulator Android**, alamat `127.0.0.1` (localhost) merujuk ke emulator itu sendiri, bukan ke laptop yang menjalankan Laravel. Karena itu, gunakan alamat khusus berikut yang diteruskan emulator ke localhost laptop:
-
-```text
-http://10.0.2.2:8000/api
-```
-
-Contoh `assets/config/env.json` untuk emulator:
-
-```json
-{
-  "active_role": "pembeli",
-  "token_pembeli": "token-pembeli-atk-mart-2026",
-  "token_pengelola": "token-pengelola-atk-mart-2026",
-  "api_base_url": "http://10.0.2.2:8000/api"
-}
-```
-
-| Lingkungan | Nilai `api_base_url` |
+| Lingkungan | Nilai `API_BASE_URL` |
 |---|---|
-| Emulator Android | `http://10.0.2.2:8000/api` |
-| Chrome / Desktop | `http://127.0.0.1:8000/api` |
+| Emulator Android (lokal) | `http://10.0.2.2:8000/api` |
+| Chrome / Desktop (lokal) | `http://127.0.0.1:8000/api` |
 | HP fisik (Wi-Fi sama dengan laptop) | `http://<IP-laptop>:8000/api` |
+| Produksi (HTTPS melalui VPS 1) | `https://<domain-produksi>/api` |
 
-Untuk HP fisik, pastikan backend dijalankan dengan `--host=0.0.0.0` dan perangkat berada pada jaringan Wi-Fi yang sama dengan laptop server.
+Untuk HP fisik di jaringan lokal, jalankan backend dengan `--host=0.0.0.0`. Untuk produksi, cleartext HTTP dinonaktifkan dan hanya HTTPS yang diizinkan.
 
-## 6. Akun Uji (Token Statis)
+## 6. Autentikasi (Sanctum & Fallback Demo)
 
-Aplikasi belum memakai alur login penuh. Identitas diwakili token statis, sehingga penguji dapat langsung mencoba tanpa registrasi:
+Autentikasi utama menggunakan **Laravel Sanctum** (`/api/auth/login`, `/api/auth/logout`, `/api/auth/me`) dengan penyimpanan token terenkripsi pada perangkat menggunakan `flutter_secure_storage` dan penanganan sesi kedaluwarsa (`401`) terpusat.
 
-| Peran | Token | Akses |
-|---|---|---|
-| Publik | (tanpa token) | `GET /produk`, `GET /produk/{id}`, `GET /kurir` |
-| Pembeli | `token-pembeli-atk-mart-2026` | `/keranjang`, `POST /checkout`, `GET /pesanan`, status ke `menunggu_konfirmasi` dan `selesai` |
-| Pengelola | `token-pengelola-atk-mart-2026` | `POST/PUT/DELETE /produk`, status ke `dibayar`, `diproses`, `dikirim` |
+Token statis (`TOKEN_STATIS_PEMBELI`, `TOKEN_STATIS_PENGELOLA`) hanya disediakan sebagai fallback pengujian lokal dan **wajib dikosongkan pada `.env.production`**.
 
-Cara penggunaan:
-
-- **Postman / API:** kirim token sebagai header `Authorization: Bearer <token>`.
-- **Aplikasi Flutter:** ubah nilai `active_role` pada `assets/config/env.json` menjadi `pembeli` atau `pengelola`.
-
-```json
-"token_pembeli": "token-pembeli-atk-mart-2026",
-"token_pengelola": "token-pengelola-atk-mart-2026",
-```
-
-> Token di atas hanya untuk keperluan pengujian dan bukan kredensial produksi.
+| Peran | Akses Utama |
+|---|---|
+| Publik (tanpa token) | `GET /produk`, `GET /produk/{id}`, `GET /kurir`, `GET /health` |
+| Pembeli (Sanctum Bearer) | `/keranjang`, `POST /checkout`, `GET /pesanan`, upload bukti bayar, notifikasi |
+| Pengelola (Sanctum Bearer) | `POST/PUT/DELETE /produk`, konfirmasi pembayaran, pemrosesan status pesanan |
 
 ## 7. Daftar Endpoint Ringkas
 
@@ -307,7 +266,16 @@ Kode status: `200` berhasil, `201` data baru dibuat, `404` tidak ditemukan, `409
 **Dokumentasi lengkap:** dokumen *Dokumentasi API ATK Mart* (diagram relasi tabel, contoh request/response nyata, perhitungan ongkos kirim, aturan bisnis, dan panduan Postman) pada [isi tautan, mis. `docs/Laporan_PAPB-UTS_Kelompok06_BukuAlatTulis.pdf` di repository]. Koleksi Postman: [isi tautan koleksi "ATK Mart - Laravel REST API"].
 
 
-## 8. Informasi Tambahan
+## 8. Arsitektur Produksi, RabbitMQ, Backup & Dokumentasi
+
+- **Deployment 3 VPS (Ubuntu 24.04 LTS):** lihat [backend/deploy/DEPLOYMENT.md](backend/deploy/DEPLOYMENT.md) dan [backend/deploy/CHECKLIST.md](backend/deploy/CHECKLIST.md).
+- **RabbitMQ & Transactional Outbox:**
+  - Relay outbox: `php artisan rabbitmq:relay-outbox --sleep=2` (klaim `FOR UPDATE SKIP LOCKED`, publish di luar transaksi DB, batas retry `outbox_max_attempts=20`).
+  - Consumer: `php artisan rabbitmq:consume notifications` dan `php artisan rabbitmq:consume audit` (manual ACK di luar `try/catch` handler, idempotency, retry TTL, DLQ, auto-reconnect).
+  - Retensi data event: `model:prune` harian untuk `OutboxEvent` (14 hari, hanya `published`) dan `ProcessedEvent` (60 hari) melalui Laravel Scheduler (`php artisan schedule:run`).
+- **Backup Terenkripsi & Pemulihan Data:** lihat [backend/deploy/BACKUP_RESTORE.md](backend/deploy/BACKUP_RESTORE.md) (`deploy/backup-vps2.sh` ke `gdrive-crypt` dan `deploy/restore-vps2.sh`).
+
+## 9. Informasi Tambahan
 
 ### Pengujian API dengan Postman
 

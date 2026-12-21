@@ -1,0 +1,116 @@
+name: Deploy Production VPS3
+
+# Workflow CD manual (workflow_dispatch) yang aman untuk VPS3.
+# Sengaja tidak berjalan otomatis pada setiap push agar tidak mengubah production
+# tanpa persetujuan eksplisit. Tidak menjalankan migrate dan tidak menyentuh VPS1/VPS2.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Ketik "DEPLOY_VPS3" untuk mengonfirmasi deployment ke VPS3'
+        required: true
+        type: string
+
+concurrency:
+  group: deploy-production-vps3
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  verify-ci-and-secrets:
+    name: Verifikasi CI & Konfigurasi Secret
+    runs-on: ubuntu-latest
+    outputs:
+      ready: ${{ steps.check.outputs.ready }}
+    steps:
+      - name: Validasi konfirmasi manual
+        run: |
+          if [ "${{ inputs.confirm_deploy }}" != "DEPLOY_VPS3" ]; then
+            echo "ERROR: Konfirmasi tidak sesuai. Isi confirm_deploy dengan DEPLOY_VPS3."
+            exit 1
+          fi
+
+      - name: Pastikan CI pada commit ini berstatus success
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          STATUS=$(gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs" \
+            --jq '[.check_runs[] | select(.name == "Backend Laravel CI (PHP 8.3 & MySQL 8.4.3)" or .name == "Flutter Test")] | if length == 0 then "missing" elif all(.conclusion == "success") then "ok" else "failed" end')
+          echo "CI check status for ${{ github.sha }}: $STATUS"
+          if [ "$STATUS" != "ok" ]; then
+            echo "ERROR: Deployment dibatalkan karena CI pada commit ini belum lolos (status=$STATUS)."
+            exit 1
+          fi
+
+      - name: Validasi GitHub Secrets VPS3 tersedia
+        id: check
+        env:
+          VPS3_HOST: ${{ secrets.VPS3_HOST }}
+          VPS3_USER: ${{ secrets.VPS3_USER }}
+          VPS3_SSH_KEY: ${{ secrets.VPS3_SSH_KEY }}
+        run: |
+          if [ -z "$VPS3_HOST" ] || [ -z "$VPS3_USER" ] || [ -z "$VPS3_SSH_KEY" ]; then
+            echo "ERROR: Secret VPS3_HOST, VPS3_USER, atau VPS3_SSH_KEY belum dikonfigurasi di GitHub."
+            exit 1
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  deploy-vps3:
+    name: Deploy Docker Compose VPS3
+    needs: verify-ci-and-secrets
+    if: needs.verify-ci-and-secrets.outputs.ready == 'true'
+    runs-on: ubuntu-latest
+    environment: production-vps3
+
+    steps:
+      - name: Siapkan SSH ke VPS3
+        env:
+          VPS3_SSH_KEY: ${{ secrets.VPS3_SSH_KEY }}
+          VPS3_HOST: ${{ secrets.VPS3_HOST }}
+          VPS3_PORT: ${{ secrets.VPS3_SSH_PORT || '22' }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$VPS3_SSH_KEY" > ~/.ssh/id_vps3
+          chmod 600 ~/.ssh/id_vps3
+          ssh-keyscan -p "$VPS3_PORT" -H "$VPS3_HOST" >> ~/.ssh/known_hosts
+
+      - name: Deploy aman ke VPS3 via SSH
+        env:
+          VPS3_HOST: ${{ secrets.VPS3_HOST }}
+          VPS3_USER: ${{ secrets.VPS3_USER }}
+          VPS3_PORT: ${{ secrets.VPS3_SSH_PORT || '22' }}
+          VPS3_DEPLOY_PATH: ${{ secrets.VPS3_DEPLOY_PATH || '/srv/atk-mart' }}
+        run: |
+          ssh -p "$VPS3_PORT" -i ~/.ssh/id_vps3 "${VPS3_USER}@${VPS3_HOST}" bash -s -- "$VPS3_DEPLOY_PATH" <<'EOF'
+          set -Eeuo pipefail
+          DEPLOY_PATH="$1"
+
+          cd "$DEPLOY_PATH"
+          if [ -d "$DEPLOY_PATH/.git" ]; then
+            git pull --ff-only origin main
+          fi
+
+          COMPOSE_DIR="$DEPLOY_PATH"
+          if [ -f "$DEPLOY_PATH/backend/docker-compose.prod.vps3.yml" ]; then
+            COMPOSE_DIR="$DEPLOY_PATH/backend"
+          fi
+          cd "$COMPOSE_DIR"
+
+          if [ ! -f .env.production ]; then
+            echo "ERROR: .env.production tidak ditemukan di $COMPOSE_DIR"
+            exit 1
+          fi
+
+          if [ ! -f deploy/start-vps3.sh ]; then
+            echo "ERROR: deploy/start-vps3.sh tidak ditemukan di $COMPOSE_DIR"
+            exit 1
+          fi
+
+          docker compose --env-file .env.production -f docker-compose.prod.vps3.yml config -q
+          bash deploy/start-vps3.sh
+          docker compose --env-file .env.production -f docker-compose.prod.vps3.yml ps
+          EOF

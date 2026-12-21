@@ -12,9 +12,8 @@ class ExampleTest extends TestCase
      */
     public function test_the_application_returns_a_successful_response(): void
     {
-        $response = $this->get('/');
-
-        $response->assertStatus(200);
+        $this->get('/')->assertRedirect(route('login'));
+        $this->get(route('login'))->assertStatus(200);
     }
 
     public function test_database_testing_is_strictly_isolated_from_atk_mart(): void

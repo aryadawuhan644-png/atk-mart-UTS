@@ -1,10 +1,10 @@
 // lib/api/models/order.dart
 // Two different shapes are returned depending on the endpoint:
-//   - POST /checkout      → {pesanan_id, nomor_pesanan, status, subtotal, ongkos_kirim, total}
-//   - GET  /pesanan       → formatPesananSummary: {id, nomor_pesanan, status, subtotal, ongkos_kirim,
+//   - POST /checkout      â†’ {pesanan_id, nomor_pesanan, status, subtotal, ongkos_kirim, total}
+//   - GET  /pesanan       â†’ formatPesananSummary: {id, nomor_pesanan, status, subtotal, ongkos_kirim,
 //                            total, nama_penerima, kurir?, wilayah?, metode_pembayaran?,
 //                            jumlah_item, created_at}
-//   - GET  /pesanan/{id}  → formatPesananDetail: same as above + items[], riwayat_status[]
+//   - GET  /pesanan/{id}  â†’ formatPesananDetail: same as above + items[], riwayat_status[]
 //
 // Order uses a unified model that can handle both by normalising 'id'/'pesanan_id'.
 
@@ -17,6 +17,7 @@ class OrderItem {
   final int jumlah;
   final int subtotal;
   final bool menungguStok;
+  final bool sudahDiulas;
 
   const OrderItem({
     required this.id,
@@ -27,6 +28,7 @@ class OrderItem {
     required this.jumlah,
     required this.subtotal,
     required this.menungguStok,
+    this.sudahDiulas = false,
   });
 
   factory OrderItem.fromJson(Map<String, dynamic> json) => OrderItem(
@@ -38,6 +40,7 @@ class OrderItem {
         jumlah: json['jumlah'] as int,
         subtotal: json['subtotal'] as int,
         menungguStok: json['menunggu_stok'] as bool,
+        sudahDiulas: json['sudah_diulas'] == true,
       );
 }
 
@@ -73,6 +76,8 @@ class Order {
   final int id;
   final String nomorPesanan;
   final String status;
+  final String? statusPembayaran;
+  final String? statusProsesTampilan;
   final int subtotal;
   final int ongkosKirim;
   final int total;
@@ -85,16 +90,28 @@ class Order {
   final String? wilayah;
   final String? metodePembayaran;
   final int? jumlahItem;
+  final String? diterimaAt;
+  final String? adminWhatsapp;
+  final String? statusRefund;
   final String? createdAt;
 
   // Only in detail response
   final List<OrderItem>? items;
   final List<StatusHistory>? riwayatStatus;
 
+  String get displayProcessStatus =>
+      (statusPembayaran == 'direfund' ||
+              statusRefund == 'berhasil' ||
+              statusProsesTampilan == 'refund_berhasil')
+          ? 'refund_berhasil'
+          : status;
+
   const Order({
     required this.id,
     required this.nomorPesanan,
     required this.status,
+    this.statusPembayaran,
+    this.statusProsesTampilan,
     required this.subtotal,
     required this.ongkosKirim,
     required this.total,
@@ -105,6 +122,9 @@ class Order {
     this.wilayah,
     this.metodePembayaran,
     this.jumlahItem,
+    this.diterimaAt,
+    this.adminWhatsapp,
+    this.statusRefund,
     this.createdAt,
     this.items,
     this.riwayatStatus,
@@ -143,11 +163,15 @@ class Order {
     // list/detail/checkout return 'status'
     final rawStatus = json['status'] ?? json['status_baru'] ?? json['status_lama'];
     final status = (rawStatus is String) ? rawStatus : (rawStatus?.toString() ?? '');
+    final statusPembayaran = json['status_pembayaran']?.toString();
 
     return Order(
       id: parsedId,
       nomorPesanan: (json['nomor_pesanan'] as String?) ?? '',
       status: status,
+      statusPembayaran: statusPembayaran,
+      statusProsesTampilan: json['status_proses_tampilan']?.toString(),
+      statusRefund: json['status_refund']?.toString(),
       subtotal: (json['subtotal'] as num?)?.toInt() ?? 0,
       ongkosKirim: (json['ongkos_kirim'] as num?)?.toInt() ?? 0,
       total: (json['total'] as num?)?.toInt() ?? 0,

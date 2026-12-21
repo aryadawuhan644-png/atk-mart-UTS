@@ -12,6 +12,8 @@ class PesananDetail extends Model
 
     protected $table = 'pesanan_detail';
 
+    protected $appends = ['sudah_diulas'];
+
     protected $fillable = [
         'pesanan_id',
         'produk_id',
@@ -41,5 +43,18 @@ class PesananDetail extends Model
     public function produk(): BelongsTo
     {
         return $this->belongsTo(Produk::class, 'produk_id', 'id');
+    }
+
+    public function ulasan(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(UlasanProduk::class, 'pesanan_detail_id', 'id');
+    }
+
+    public function getSudahDiulasAttribute(): bool
+    {
+        if ($this->relationLoaded('ulasan')) {
+            return $this->ulasan !== null;
+        }
+        return $this->ulasan()->exists();
     }
 }

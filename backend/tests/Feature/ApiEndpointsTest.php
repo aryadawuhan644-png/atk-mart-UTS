@@ -242,7 +242,54 @@ class ApiEndpointsTest extends TestCase
      */
     public function test_checkout_full_and_idempotency(): void
     {
+        \App\Models\StoreSetting::query()->delete();
+        \App\Models\StoreSetting::create([
+            'nama_toko' => 'ATK Mart Aoen',
+            'province_code' => '35',
+            'province_name' => 'JAWA TIMUR',
+            'city_code' => '3573',
+            'city_name' => 'KOTA MALANG',
+            'district_code' => '357302',
+            'district_name' => 'KLOJEN',
+            'village_code' => '3573021006',
+            'village_name' => 'KASIN',
+            'kode_pos' => '65139',
+            'alamat_jalan' => 'Jalan Sudanco Supriyadi',
+            'alamat_lengkap' => 'Jalan Sudanco Supriyadi No. 22',
+            'latitude' => -7.9893676,
+            'longitude' => 112.6205921,
+            'max_delivery_distance_km' => 15.00,
+            'rajaongkir_origin_id' => 46745,
+        ]);
+        config(['services.rajaongkir.api_key' => 'test-key']);
+        \Illuminate\Support\Facades\Http::fake([
+            '*/calculate/domestic-cost' => \Illuminate\Support\Facades\Http::response([
+                'data' => [
+                    ['code' => 'jne', 'service' => 'CTC', 'cost' => 9000, 'etd' => '1 day'],
+                ],
+            ], 200),
+        ]);
+
         $produk = Produk::where('tersedia', true)->where('stok', '>=', 5)->first();
+        if (!$produk->berat || $produk->berat <= 0) {
+            $produk->update(['berat' => 100]);
+        }
+
+        $alamat = \App\Models\AlamatPengiriman::create([
+            'pelanggan_id' => 1,
+            'label' => 'Rumah Uji',
+            'nama_penerima' => 'Pelanggan Demo Test',
+            'no_hp' => '081234567890',
+            'alamat_lengkap' => 'Jl. Soekarno Hatta No. 9',
+            'provinsi' => 'JAWA TIMUR',
+            'kota' => 'KOTA MALANG',
+            'kecamatan' => 'SUKUN',
+            'kode_pos' => '65147',
+            'latitude' => -7.9934786,
+            'longitude' => 112.6210698,
+            'rajaongkir_destination_id' => 46775,
+            'is_default' => true,
+        ]);
 
         // Tambah ke keranjang
         $this->withHeader('Authorization', 'Bearer ' . $this->tokenPembeli)
@@ -256,8 +303,9 @@ class ApiEndpointsTest extends TestCase
             'nama_penerima' => 'Pelanggan Demo Test',
             'alamat' => 'Jl. Soekarno Hatta No. 9',
             'kota' => 'Kota Malang',
-            'wilayah_id' => 1,
-            'kurir_id' => 1,
+            'alamat_id' => $alamat->id,
+            'rajaongkir_courier' => 'jne',
+            'rajaongkir_service' => 'CTC',
             'metode_pembayaran' => 'tunai_di_tempat',
         ];
 
@@ -290,7 +338,7 @@ class ApiEndpointsTest extends TestCase
 
         // Kunci sama dengan payload berbeda -> Ditolak 409
         $conflictPayload = $payload;
-        $conflictPayload['alamat'] = 'Jl. Berbeda No. 99';
+        $conflictPayload['metode_pembayaran'] = 'transfer_manual';
 
         $conflictResponse = $this->withHeader('Authorization', 'Bearer ' . $this->tokenPembeli)
             ->withHeader('X-Kunci-Idempoten', $key)

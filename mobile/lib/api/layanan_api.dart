@@ -8,12 +8,16 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../core/connectivity_state.dart';
+import '../core/offline_cache.dart';
 import 'api_config.dart';
 import 'models/cart_item.dart';
 import 'models/checkout_request.dart';
 import 'models/kurir.dart';
 import 'models/order.dart';
+import 'models/alamat_pengiriman.dart';
 import 'models/product.dart';
+import 'models/voucher.dart';
 
 // ---------------------------------------------------------------------------
 // Custom exception hierarchy
@@ -161,12 +165,15 @@ class LayananApi {
 
   final http.Client _client;
   static const Duration _timeout = Duration(seconds: 15);
+  static const Duration productImageUploadTimeout = Duration(seconds: 30);
+  final Duration _productUploadTimeout;
   static final Map<String, Future<dynamic>> _inFlightRequests = {};
 
   http.Client get client => _client;
 
-  LayananApi({http.Client? client})
-    : _client = client ?? _mockClient ?? http.Client();
+  LayananApi({http.Client? client, Duration? productUploadTimeout})
+    : _client = client ?? _mockClient ?? http.Client(),
+      _productUploadTimeout = productUploadTimeout ?? productImageUploadTimeout;
 
   /// Menyatukan request identik yang sedang berjalan (in-flight request deduplication).
   /// Mencegah network roundtrip ganda saat beberapa widget/provider memanggil endpoint yang sama bersamaan.
@@ -195,6 +202,79 @@ class LayananApi {
         : uri;
   }
 
+  /// Online-first dengan fallback cache lokal saat offline/timeout.
+  /// Jika status sudah diketahui offline dan cache tersedia, langsung sajikan cache tanpa menunggu timeout 15 detik.
+  Future<T> _requestWithCache<T>(
+    Future<http.Response> Function() fn,
+    T Function(dynamic data) parser, {
+    required String cacheKey,
+    bool userScoped = false,
+    Duration? timeout,
+    Future<CachedPayload?> Function()? fallbackReader,
+  }) async {
+    try {
+      return await _requestResponse(
+        fn,
+        (response) {
+          OfflineCache.saveJson(cacheKey, response.data, userScoped: userScoped);
+          return parser(response.data);
+        },
+        timeout: ConnectivityState.isOffline ? const Duration(seconds: 5) : timeout,
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped) ??
+            (fallbackReader != null ? await fallbackReader() : null);
+        if (cached != null && cached.data != null) {
+          ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
+          return parser(cached.data);
+        }
+        throw const NetworkException(
+          'Data ini belum tersedia secara offline. Hubungkan ke internet untuk memuatnya.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Online-first untuk respons penuh (termasuk metadata pagination) dengan fallback cache lokal.
+  Future<T> _requestResponseWithCache<T>(
+    Future<http.Response> Function() fn,
+    T Function(Map<String, dynamic> body) parser, {
+    required String cacheKey,
+    bool userScoped = false,
+    Duration? timeout,
+    void Function(Map<String, dynamic> body)? onSaved,
+  }) async {
+    try {
+      return await _requestResponse(
+        fn,
+        (response) {
+          final body = response.body!;
+          OfflineCache.saveJson(cacheKey, body, userScoped: userScoped);
+          onSaved?.call(body);
+          return parser(body);
+        },
+        timeout: ConnectivityState.isOffline ? const Duration(seconds: 5) : timeout,
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        final cached = await OfflineCache.readJson(cacheKey, userScoped: userScoped);
+        if (cached != null && cached.data is Map) {
+          ConnectivityState.markOffline(cacheSavedAt: cached.savedAt);
+          return parser(Map<String, dynamic>.from(cached.data as Map));
+        }
+        throw const NetworkException(
+          'Data ini belum tersedia secara offline. Hubungkan ke internet untuk memuatnya.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  /// Dipanggil saat server menjawab 401; dipasang oleh AuthNotifier untuk logout otomatis.
+  static void Function()? onUnauthorized;
+
   /// Execute [fn], parse the Laravel envelope, return [data] via [parser].
   Future<T> _request<T>(
     Future<http.Response> Function() fn,
@@ -217,16 +297,19 @@ class LayananApi {
     try {
       response = await fn().timeout(effectiveTimeout);
     } on TimeoutException {
+      ConnectivityState.markOffline();
       final sec = effectiveTimeout.inSeconds;
       throw RequestTimeoutException(
         'Permintaan ke server melebihi batas waktu ($sec detik). Silakan coba lagi.',
       );
     } catch (_) {
+      ConnectivityState.markOffline();
       throw const NetworkException(
         'Tidak dapat terhubung ke server ATK Mart Aoen. Periksa koneksi internet Anda.',
       );
     }
 
+    ConnectivityState.markOnline();
     final env = _LaravelResponse.parse(response.body, response.statusCode);
     final httpCode = int.tryParse(env.code) ?? response.statusCode;
 
@@ -236,6 +319,7 @@ class LayananApi {
 
     switch (httpCode) {
       case 401:
+        onUnauthorized?.call();
         throw UnauthorizedException(
           env.message.isNotEmpty ? env.message : 'Sesi tidak sah. Token autentikasi tidak valid atau belum diatur.',
         );
@@ -280,14 +364,16 @@ class LayananApi {
     if (kategori != null && kategori.isNotEmpty) query['kategori'] = kategori;
     if (perPage != null) query['per_page'] = '$perPage';
 
-    return _request(
+    final cacheKey = 'produk_${cari ?? ''}_${kategori ?? ''}_${perPage ?? ''}';
+    return _requestWithCache(
       () => _client.get(
         _uri('/produk', query),
-        headers: ApiConfig.defaultHeaders(),
+        headers: ApiConfig.optionalAuthHeaders(),
       ),
       (data) => (data as List)
           .map((e) => Product.fromJson(e as Map<String, dynamic>))
           .toList(),
+      cacheKey: cacheKey,
     );
   }
 
@@ -303,14 +389,14 @@ class LayananApi {
       query['kategori'] = kategori;
     }
 
-    return _requestResponse(
+    final cacheKey = 'produk_page_${page}_${perPage}_${cari ?? ''}_${kategori ?? ''}';
+    return _requestResponseWithCache(
       () => _client.get(
         _uri('/produk', query),
-        headers: ApiConfig.defaultHeaders(),
+        headers: ApiConfig.optionalAuthHeaders(),
       ),
-      (response) {
-        final body = response.body!;
-        final products = (response.data as List)
+      (body) {
+        final products = (body['data'] as List)
             .map((e) => Product.fromJson(e as Map<String, dynamic>))
             .toList();
         return ProdukPage(
@@ -322,15 +408,27 @@ class LayananApi {
           hasMorePages: body['has_more_pages'] as bool,
         );
       },
+      cacheKey: cacheKey,
+      onSaved: (body) {
+        final rawList = body['data'];
+        if (rawList is List) {
+          for (final item in rawList) {
+            if (item is Map && item['id'] != null) {
+              OfflineCache.saveJson('produk_detail_${item['id']}', item);
+            }
+          }
+        }
+      },
     );
   }
 
   // ---------------------------------------------------------------------------
   // 2. GET /produk/{id}
   // ---------------------------------------------------------------------------
-  Future<Product> fetchProdukDetail(int id) => _request(
-    () => _client.get(_uri('/produk/$id'), headers: ApiConfig.defaultHeaders()),
+  Future<Product> fetchProdukDetail(int id) => _requestWithCache(
+    () => _client.get(_uri('/produk/$id'), headers: ApiConfig.optionalAuthHeaders()),
     (data) => Product.fromJson(data as Map<String, dynamic>),
+    cacheKey: 'produk_detail_$id',
   );
 
   // ---------------------------------------------------------------------------
@@ -481,7 +579,7 @@ class LayananApi {
         return http.Response.fromStream(streamed);
       },
       (data) => Product.fromJson(data as Map<String, dynamic>),
-      timeout: const Duration(seconds: 60),
+      timeout: _productUploadTimeout,
     );
   }
 
@@ -517,7 +615,7 @@ class LayananApi {
   Future<KurirData> fetchKurir() => _deduplicatedRequest(
     'GET:/kurir',
     () => _request(
-      () => _client.get(_uri('/kurir'), headers: ApiConfig.defaultHeaders()),
+      () => _client.get(_uri('/kurir'), headers: ApiConfig.optionalAuthHeaders()),
       (data) => KurirData.fromJson(data as Map<String, dynamic>),
     ),
   );
@@ -525,7 +623,7 @@ class LayananApi {
   Future<KurirByWilayahData> fetchKurirByWilayah(int wilayahId) => _request(
     () => _client.get(
       _uri('/kurir', {'wilayah_id': wilayahId.toString()}),
-      headers: ApiConfig.defaultHeaders(),
+      headers: ApiConfig.optionalAuthHeaders(),
     ),
     (data) => KurirByWilayahData.fromJson(data as Map<String, dynamic>),
   );
@@ -551,22 +649,28 @@ class LayananApi {
       final token = ApiConfig.staticToken;
       return _deduplicatedRequest(
         'GET:/keranjang:$token',
-        () => _request(
+        () => _requestWithCache(
           () => _client.get(
             _uri('/keranjang'),
             headers: ApiConfig.defaultHeaders(),
           ),
           (data) => KeranjangData.fromJson(data as Map<String, dynamic>),
+          cacheKey: 'keranjang',
+          userScoped: true,
         ),
       );
     }
 
-    return _request(
+    final cacheKey = 'keranjang_${query.entries.map((e) => '${e.key}_${e.value}').join('_')}';
+    return _requestWithCache(
       () => _client.get(
         _uri('/keranjang', query),
         headers: ApiConfig.defaultHeaders(),
       ),
       (data) => KeranjangData.fromJson(data as Map<String, dynamic>),
+      cacheKey: cacheKey,
+      userScoped: true,
+      fallbackReader: () => OfflineCache.readJson('keranjang', userScoped: true),
     );
   }
 
@@ -622,16 +726,27 @@ class LayananApi {
   Future<Order> checkout({
     required CheckoutRequest request,
     required String idempotencyKey,
-  }) => _request(
-    () => _client.post(
-      _uri('/checkout'),
-      headers: ApiConfig.defaultHeaders(
-        extra: {'X-Kunci-Idempoten': idempotencyKey},
-      ),
-      body: jsonEncode(request.toJson()),
-    ),
-    (data) => Order.fromJson(data as Map<String, dynamic>),
-  );
+  }) async {
+    try {
+      return await _request(
+        () => _client.post(
+          _uri('/checkout'),
+          headers: ApiConfig.defaultHeaders(
+            extra: {'X-Kunci-Idempoten': idempotencyKey},
+          ),
+          body: jsonEncode(request.toJson()),
+        ),
+        (data) => Order.fromJson(data as Map<String, dynamic>),
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        throw const NetworkException(
+          'Koneksi internet diperlukan untuk membuat pesanan dan memproses pembayaran.',
+        );
+      }
+      rethrow;
+    }
+  }
 
   // ---------------------------------------------------------------------------
   // 12. GET /pesanan
@@ -641,11 +756,13 @@ class LayananApi {
     final token = ApiConfig.staticToken;
     return _deduplicatedRequest(
       'GET:/pesanan:$token',
-      () => _request(
+      () => _requestWithCache(
         () => _client.get(_uri('/pesanan'), headers: ApiConfig.defaultHeaders()),
         (data) => (data as List)
             .map((e) => Order.fromJson(e as Map<String, dynamic>))
             .toList(),
+        cacheKey: 'pesanan_list',
+        userScoped: true,
       ),
     );
   }
@@ -662,10 +779,23 @@ class LayananApi {
   // 13. GET /pesanan/{id}
   // Response: data = formatPesananDetail (includes items & riwayat_status).
   // ---------------------------------------------------------------------------
-  Future<Order> fetchPesananDetail(int id) => _request(
+  Future<Order> fetchPesananDetail(int id) => _requestWithCache(
     () =>
         _client.get(_uri('/pesanan/$id'), headers: ApiConfig.defaultHeaders()),
     (data) => Order.fromJson(data as Map<String, dynamic>),
+    cacheKey: 'pesanan_detail_$id',
+    userScoped: true,
+    fallbackReader: () async {
+      final listCache = await OfflineCache.readJson('pesanan_list', userScoped: true);
+      if (listCache != null && listCache.data is List) {
+        for (final item in listCache.data as List) {
+          if (item is Map && (item['id']?.toString() == '$id')) {
+            return CachedPayload(data: item, savedAt: listCache.savedAt);
+          }
+        }
+      }
+      return null;
+    },
   );
 
   /// 13b. GET /pesanan/{id} (pengelola)
@@ -708,4 +838,412 @@ class LayananApi {
     ),
     (data) => Order.fromJson(data as Map<String, dynamic>),
   );
+
+  // ---------------------------------------------------------------------------
+  // Autentikasi Laravel Sanctum (/register, /login, /logout, /me)
+  // ---------------------------------------------------------------------------
+
+  Future<Map<String, dynamic>> register({
+    required String name,
+    required String email,
+    required String password,
+    String? phone,
+  }) => _request(
+    () => _client.post(
+      _uri('/register'),
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'name': name,
+        'email': email,
+        'password': password,
+        if (phone != null && phone.isNotEmpty) 'phone': phone,
+      }),
+    ),
+    (data) => data as Map<String, dynamic>,
+  );
+
+  Future<Map<String, dynamic>> login({
+    required String email,
+    required String password,
+  }) => _request(
+    () => _client.post(
+      _uri('/login'),
+      headers: const {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: jsonEncode({
+        'email': email,
+        'password': password,
+      }),
+    ),
+    (data) => data as Map<String, dynamic>,
+  );
+
+  Future<Map<String, dynamic>> loginWithGoogle({required String idToken}) =>
+      _request(
+        () => _client.post(
+          _uri('/auth/google'),
+          headers: const {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: jsonEncode({'id_token': idToken}),
+        ),
+        (data) => data as Map<String, dynamic>,
+      );
+
+  Future<void> logout() => _request(
+    () => _client.post(
+      _uri('/logout'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (_) {},
+  );
+
+  Future<Map<String, dynamic>> fetchMe() => _request(
+    () => _client.get(
+      _uri('/me'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => data as Map<String, dynamic>,
+  );
+
+  // ---------------------------------------------------------------------------
+  // Alamat Pengiriman (/alamat)
+  // ---------------------------------------------------------------------------
+
+  Future<List<AlamatPengiriman>> fetchAlamat() => _requestWithCache(
+    () => _client.get(
+      _uri('/alamat'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => (data as List<dynamic>)
+        .map((e) => AlamatPengiriman.fromJson(e as Map<String, dynamic>))
+        .toList(),
+    cacheKey: 'alamat_list',
+    userScoped: true,
+  );
+
+  Future<AlamatPengiriman> createAlamat(Map<String, dynamic> payload) => _request(
+    () => _client.post(
+      _uri('/alamat'),
+      headers: ApiConfig.defaultHeaders(),
+      body: jsonEncode(payload),
+    ),
+    (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
+  );
+
+  Future<AlamatPengiriman> updateAlamat(int id, Map<String, dynamic> payload) => _request(
+    () => _client.put(
+      _uri('/alamat/$id'),
+      headers: ApiConfig.defaultHeaders(),
+      body: jsonEncode(payload),
+    ),
+    (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
+  );
+
+  Future<void> deleteAlamat(int id) => _request(
+    () => _client.delete(
+      _uri('/alamat/$id'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (_) {},
+  );
+
+  Future<AlamatPengiriman> setDefaultAlamat(int id) => _request(
+    () => _client.patch(
+      _uri('/alamat/$id/default'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => AlamatPengiriman.fromJson(data as Map<String, dynamic>),
+  );
+
+  Future<Map<String, dynamic>> fetchDeliveryRange(int alamatId) => _request(
+    () => _client.get(
+      _uri('/alamat/$alamatId/delivery-range'),
+      headers: ApiConfig.defaultHeaders(),
+    ),
+    (data) => Map<String, dynamic>.from(data as Map),
+  );
+
+  // ---------------------------------------------------------------------------
+  // Wilayah Kota Malang (Laravolt) & Ongkir RajaOngkir V2
+  // ---------------------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> fetchKecamatanMalang() => _request(
+    () => _client.get(
+      _uri('/wilayah/malang/kecamatan'),
+      headers: const {'Accept': 'application/json'},
+    ),
+    (data) {
+      final map = data as Map<String, dynamic>;
+      final list = map['kecamatan'] as List<dynamic>? ?? [];
+      return list.cast<Map<String, dynamic>>();
+    },
+  );
+
+  Future<List<Map<String, dynamic>>> fetchKelurahanMalang(String districtCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/malang/kelurahan', {'district_code': districtCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  // ---------------------------------------------------------------------------
+  // Wilayah Administratif Nasional (Laravolt) & Reverse Geocoding (Stage 8D)
+  // ---------------------------------------------------------------------------
+
+  Future<List<Map<String, dynamic>>> fetchProvinces() => _request(
+        () => _client.get(
+          _uri('/wilayah/provinces'),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> fetchCities(String provinceCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/cities', {'province_code': provinceCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> fetchDistricts(String cityCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/districts', {'city_code': cityCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<List<Map<String, dynamic>>> fetchVillages(String districtCode) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/villages', {'district_code': districtCode}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<Map<String, dynamic>> reverseGeocode({
+    required double lat,
+    required double lng,
+  }) =>
+      _request(
+        () => _client.get(
+          _uri('/wilayah/reverse-geocode', {
+            'lat': lat.toString(),
+            'lng': lng.toString(),
+          }),
+          headers: ApiConfig.defaultHeaders(),
+        ),
+        (data) => data as Map<String, dynamic>,
+      );
+
+  Future<List<Map<String, dynamic>>> searchRajaOngkirDestination(String search) =>
+      _request(
+        () => _client.get(
+          _uri('/ongkir/destination', {'search': search}),
+          headers: const {'Accept': 'application/json'},
+        ),
+        (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+      );
+
+  Future<Map<String, dynamic>> calculateRajaOngkir({
+    required int alamatId,
+    String courier = 'jne:pos:tiki:sicepat:jnt',
+    List<int>? itemIds,
+  }) async {
+    try {
+      return await _request(
+        () => _client.post(
+          _uri('/ongkir/calculate'),
+          headers: ApiConfig.defaultHeaders(),
+          body: jsonEncode({
+            'alamat_id': alamatId,
+            'courier': courier,
+            if (itemIds != null && itemIds.isNotEmpty) 'item_ids': itemIds,
+          }),
+        ),
+        (data) => data as Map<String, dynamic>,
+      );
+    } on ApiException catch (e) {
+      if (e is NetworkException || e is RequestTimeoutException) {
+        throw const NetworkException(
+          'Koneksi internet diperlukan untuk menghitung ongkos kirim RajaOngkir.',
+        );
+      }
+      rethrow;
+    }
+  }
+
+  static Future<List<Voucher>> ambilDaftarVoucher() async {
+    final api = LayananApi();
+    return api._request<List<Voucher>>(
+      () => api._client.get(
+        api._uri('/vouchers'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => (data as List<dynamic>)
+          .map((item) => Voucher.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  static Future<Map<String, dynamic>> validasiVoucher({
+    required String kodeVoucher,
+    required int subtotal,
+  }) async {
+    final api = LayananApi();
+    return api._request<Map<String, dynamic>>(
+      () => api._client.post(
+        api._uri('/vouchers/validate'),
+        headers: ApiConfig.defaultHeaders(),
+        body: jsonEncode({
+          'kode_voucher': kodeVoucher.trim().toUpperCase(),
+          'subtotal': subtotal,
+        }),
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  static Future<List<Map<String, dynamic>>> ambilWishlist() async {
+    final api = LayananApi();
+    return api._request<List<Map<String, dynamic>>>(
+      () => api._client.get(
+        api._uri('/wishlist'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => (data as List<dynamic>).cast<Map<String, dynamic>>(),
+    );
+  }
+
+  static Future<void> tambahWishlist(int produkId) async {
+    final api = LayananApi();
+    await api._request<dynamic>(
+      () => api._client.post(
+        api._uri('/wishlist'),
+        headers: ApiConfig.defaultHeaders(),
+        body: jsonEncode({'produk_id': produkId}),
+      ),
+      (data) => data,
+    );
+  }
+
+  static Future<void> hapusWishlist(int produkId) async {
+    final api = LayananApi();
+    await api._request<dynamic>(
+      () => api._client.delete(
+        api._uri('/wishlist/$produkId'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => data,
+    );
+  }
+
+  static Future<Map<String, dynamic>> ambilUlasanProduk(
+    int produkId, {
+    int page = 1,
+    int? rating,
+    bool withPhoto = false,
+  }) async {
+    final api = LayananApi();
+    final params = <String, String>{'page': '$page'};
+    if (rating != null) params['rating'] = '$rating';
+    if (withPhoto) params['with_photo'] = '1';
+
+    return api._request<Map<String, dynamic>>(
+      () => api._client.get(
+        api._uri('/produk/$produkId/ulasan', params),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  static Future<Map<String, dynamic>> kirimUlasan({
+    required int pesananDetailId,
+    required int rating,
+    String? komentar,
+    List<String> photoPaths = const [],
+  }) async {
+    final api = LayananApi();
+    final uri = api._uri('/ulasan');
+    final request = http.MultipartRequest('POST', uri)
+      ..headers.addAll(ApiConfig.defaultHeaders())
+      ..fields['pesanan_detail_id'] = '$pesananDetailId'
+      ..fields['rating'] = '$rating';
+    if (komentar != null && komentar.isNotEmpty) {
+      request.fields['komentar'] = komentar;
+    }
+    for (final path in photoPaths) {
+      request.files.add(await http.MultipartFile.fromPath('fotos[]', path));
+    }
+    final streamed = await request.send().timeout(const Duration(seconds: 30));
+    final response = await http.Response.fromStream(streamed);
+    final decoded = jsonDecode(response.body) as Map<String, dynamic>;
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw Exception(decoded['message'] ?? 'Gagal mengirim ulasan');
+    }
+    return (decoded['data'] as Map<String, dynamic>?) ?? {};
+  }
+
+  static Future<Map<String, dynamic>> ambilRiwayatVoucher() async {
+    final api = LayananApi();
+    return api._request<Map<String, dynamic>>(
+      () => api._client.get(
+        api._uri('/vouchers/history'),
+        headers: ApiConfig.defaultHeaders(),
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  static Future<Map<String, dynamic>> ambilPromosiKatalog() async {
+    final api = LayananApi();
+    return api._request<Map<String, dynamic>>(
+      () => api._client.get(
+        api._uri('/katalog/promosi'),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => data as Map<String, dynamic>,
+    );
+  }
+
+  static Future<List<Product>> ambilRekomendasiProduk(int produkId) async {
+    final api = LayananApi();
+    return api._request<List<Product>>(
+      () => api._client.get(
+        api._uri('/produk/$produkId/rekomendasi'),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => (data as List<dynamic>)
+          .map((item) => Product.fromJson(item as Map<String, dynamic>))
+          .toList(),
+    );
+  }
+
+  static Future<List<String>> ambilDaftarKategori() async {
+    final api = LayananApi();
+    return api._request<List<String>>(
+      () => api._client.get(
+        api._uri('/kategori'),
+        headers: const {'Accept': 'application/json'},
+      ),
+      (data) => (data as List<dynamic>)
+          .map((item) => (item as Map<String, dynamic>)['nama']?.toString() ?? '')
+          .where((nama) => nama.trim().isNotEmpty)
+          .toList(),
+    );
+  }
 }

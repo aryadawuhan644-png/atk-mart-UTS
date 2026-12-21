@@ -20,17 +20,32 @@ class Pesanan extends Model
         'nama_penerima',
         'alamat',
         'kota',
+        'origin_alamat',
+        'origin_kota',
         'wilayah_id',
         'kurir_id',
         'metode_pembayaran_id',
+        'voucher_id',
+        'kode_voucher',
         'subtotal',
+        'diskon_voucher',
         'ongkos_kirim',
+        'rajaongkir_origin_id',
+        'rajaongkir_destination_id',
+        'rajaongkir_courier',
+        'rajaongkir_service',
+        'estimasi_pengiriman',
+        'berat_total',
+        'latitude',
+        'longitude',
         'total',
         'status',
+        'status_pembayaran',
     ];
 
     protected $casts = [
         'subtotal' => 'integer',
+        'diskon_voucher' => 'integer',
         'ongkos_kirim' => 'integer',
         'total' => 'integer',
     ];
@@ -60,6 +75,16 @@ class Pesanan extends Model
         return $this->belongsTo(MetodePembayaran::class, 'metode_pembayaran_id', 'id');
     }
 
+    public function voucher(): BelongsTo
+    {
+        return $this->belongsTo(Voucher::class, 'voucher_id', 'id');
+    }
+
+    public function voucherUsage(): HasOne
+    {
+        return $this->hasOne(VoucherUsage::class, 'pesanan_id', 'id');
+    }
+
     public function detail(): HasMany
     {
         return $this->hasMany(PesananDetail::class, 'pesanan_id', 'id');
@@ -73,5 +98,15 @@ class Pesanan extends Model
     public function kunciIdempoten(): HasOne
     {
         return $this->hasOne(KunciIdempoten::class, 'pesanan_id', 'id');
+    }
+
+    public function pembayaran(): HasOne
+    {
+        return $this->hasOne(Pembayaran::class, 'pesanan_id', 'id');
+    }
+
+    public function riwayatPembayaran(): HasMany
+    {
+        return $this->hasMany(RiwayatPembayaran::class, 'pesanan_id', 'id')->orderBy('created_at', 'desc');
     }
 }

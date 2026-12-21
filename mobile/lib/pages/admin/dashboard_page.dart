@@ -5,8 +5,10 @@ import '../../admin_profile_settings.dart';
 import '../../api/layanan_api.dart';
 import '../../main.dart' show DemoAccount, SessionPengguna, formatAppErrorMessage;
 import '../../providers/admin_orders_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/admin_products_provider.dart';
-import '../login/login_demo_page.dart';
+import '../../widgets/notification_bell_button.dart';
+import '../auth/login_page.dart';
 import 'orders/kelola_pesanan_page.dart';
 import 'products/kelola_produk_page.dart';
 
@@ -40,7 +42,7 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
       builder: (ctx) => AlertDialog(
         title: const Text('Keluar dari Mode Pengelola'),
         content: const Text(
-          'Keluar dari sesi Pengelola Toko dan kembali ke halaman Login Demo?',
+          'Keluar dari sesi Pengelola Toko dan kembali ke halaman Login?',
         ),
         actions: [
           TextButton(
@@ -57,12 +59,13 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
           ),
         ],
       ),
-    ).then((confirmed) {
+    ).then((confirmed) async {
       if (confirmed == true && context.mounted) {
-        SessionPengguna.logout();
+        await ref.read(authProvider.notifier).logout();
+        if (!context.mounted) return;
         Navigator.pushAndRemoveUntil(
           context,
-          MaterialPageRoute(builder: (_) => const LoginDemoPage()),
+          MaterialPageRoute(builder: (_) => const LoginPage()),
           (route) => false,
         );
       }
@@ -168,6 +171,11 @@ class _AdminDashboardPageState extends ConsumerState<AdminDashboardPage> {
                       ),
                     ),
                     const SizedBox(width: 4),
+                    // Notification Bell Icon with Unread Badge
+                    const NotificationBellButton(
+                      iconColor: Color(0xFF0B2342),
+                      iconSize: 21,
+                    ),
                     // Settings icon button
                     IconButton(
                       onPressed: () => _openAdminSettings(account),

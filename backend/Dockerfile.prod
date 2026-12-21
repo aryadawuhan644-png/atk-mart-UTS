@@ -1,0 +1,65 @@
+
+FROM php:8.3-fpm
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    git unzip libicu-dev libzip-dev libonig-dev libxml2-dev libfreetype6-dev libjpeg62-turbo-dev libpng-dev libwebp-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp \
+    && docker-php-ext-install -j$(nproc) \
+    bcmath gd intl mbstring opcache pcntl pdo_mysql sockets zip \
+    && apt-get clean && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www/html
+
+COPY composer.json composer.lock ./
+
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --prefer-dist \
+    --no-progress \
+    --optimize-autoloader \
+    --no-scripts
+
+COPY . .
+
+RUN find public -type d -exec chmod 755 {} \; \
+    && find public -type f -exec chmod 644 {} \;
+
+RUN rm -f bootstrap/cache/*.php
+
+RUN composer dump-autoload --no-dev --optimize --no-scripts \
+    && php artisan package:discover --ansi \
+    && mkdir -p storage/framework/cache storage/framework/sessions \
+       storage/framework/views bootstrap/cache storage/app \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+RUN printf '%s\n' \
+    'opcache.enable=1' \
+    'opcache.validate_timestamps=0' \
+    'opcache.memory_consumption=128' \
+    'opcache.max_accelerated_files=20000' \
+    > /usr/local/etc/php/conf.d/opcache-production.ini \
+    && printf '%s\n' \
+    'upload_max_filesize=10M' \
+    'post_max_size=16M' \
+    'memory_limit=192M' \
+    'max_execution_time=60' \
+    > /usr/local/etc/php/conf.d/uploads-production.ini \
+    && printf '%s\n' \
+    '[www]' \
+    'pm = dynamic' \
+    'pm.max_children = 8' \
+    'pm.start_servers = 2' \
+    'pm.min_spare_servers = 1' \
+    'pm.max_spare_servers = 3' \
+    'pm.max_requests = 500' \
+    > /usr/local/etc/php-fpm.d/zz-production.conf
+
+EXPOSE 9000
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
+    CMD test -f /var/www/html/public/index.php && kill -0 1 || exit 1
+
+CMD ["php-fpm"]

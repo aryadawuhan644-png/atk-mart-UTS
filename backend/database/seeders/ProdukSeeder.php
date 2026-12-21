@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\Kategori;
 use App\Models\Produk;
 use Illuminate\Database\Seeder;
 
@@ -152,6 +153,10 @@ class ProdukSeeder extends Seeder
                 ['id' => $item['id']],
                 $item
             );
+        }
+
+        foreach (array_unique(array_column($produkList, 'kategori')) as $namaKategori) {
+            Kategori::firstOrCreate(['nama' => $namaKategori]);
         }
     }
 }

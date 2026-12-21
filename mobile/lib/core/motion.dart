@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api/layanan_api.dart';
 import '../api/models/cart_item.dart';
+import '../widgets/skeleton.dart';
 
 /// Konstanta terpusat untuk durasi, kurva, dan parameter animasi di ATK Mart.
 class MotionConstants {
@@ -109,30 +110,30 @@ class PressableScale extends StatefulWidget {
 }
 
 class _PressableScaleState extends State<PressableScale> {
-  bool _isPressed = false;
+  final ValueNotifier<bool> _pressedNotifier = ValueNotifier<bool>(false);
 
   void _handleTapDown(TapDownDetails _) {
     if (!widget.enabled) return;
     if (widget.enableHaptic) {
       HapticFeedback.selectionClick();
     }
-    setState(() => _isPressed = true);
+    _pressedNotifier.value = true;
   }
 
   void _handleTapUp(TapUpDetails _) {
     if (!widget.enabled) return;
-    setState(() => _isPressed = false);
+    _pressedNotifier.value = false;
   }
 
   void _handleTapCancel() {
     if (!widget.enabled) return;
-    setState(() => _isPressed = false);
+    _pressedNotifier.value = false;
   }
 
   @override
   Widget build(BuildContext context) {
     final isDisabledByA11y = MotionConstants.animationsDisabled(context);
-    final targetScale = (!widget.enabled || isDisabledByA11y || !_isPressed)
+    final targetScale = (!widget.enabled || isDisabledByA11y || !_pressedNotifier.value)
         ? 1.0
         : widget.scale;
 
@@ -168,15 +169,15 @@ class _PressableScaleState extends State<PressableScale> {
         if (widget.enableHaptic) {
           HapticFeedback.selectionClick();
         }
-        setState(() => _isPressed = true);
+        _pressedNotifier.value = true;
       },
       onPointerUp: (_) {
         if (!widget.enabled) return;
-        setState(() => _isPressed = false);
+        _pressedNotifier.value = false;
       },
       onPointerCancel: (_) {
         if (!widget.enabled) return;
-        setState(() => _isPressed = false);
+        _pressedNotifier.value = false;
       },
       child: result,
     );
@@ -372,156 +373,10 @@ class StaggeredListItem extends StatelessWidget {
   }
 }
 
-/// Efek Skeleton Shimmer mandiri tanpa dependency tambahan
-class SkeletonShimmer extends StatefulWidget {
-  final double width;
-  final double height;
-  final BorderRadius? borderRadius;
-
-  const SkeletonShimmer({
-    super.key,
-    required this.width,
-    required this.height,
-    this.borderRadius,
-  });
-
-  @override
-  State<SkeletonShimmer> createState() => _SkeletonShimmerState();
-}
-
-class _SkeletonShimmerState extends State<SkeletonShimmer>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _animation;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: MotionConstants.shimmer,
-    )..repeat();
-
-    _animation = Tween<double>(begin: -1.0, end: 2.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
-    );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (MotionConstants.animationsDisabled(context)) {
-      return Container(
-        width: widget.width,
-        height: widget.height,
-        decoration: BoxDecoration(
-          color: const Color(0xFFE2E8F0),
-          borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
-        ),
-      );
-    }
-
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, _) {
-        final val = _animation.value;
-        return Container(
-          width: widget.width,
-          height: widget.height,
-          decoration: BoxDecoration(
-            borderRadius: widget.borderRadius ?? BorderRadius.circular(8),
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              stops: [
-                (val - 0.35).clamp(0.0, 1.0),
-                val.clamp(0.0, 1.0),
-                (val + 0.35).clamp(0.0, 1.0),
-              ],
-              colors: const [
-                Color(0xFFF1F5F9),
-                Color(0xFFFFFFFF),
-                Color(0xFFF1F5F9),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Tampilan skeleton loading kartu produk pengganti CircularProgressIndicator
+/// Skeleton daftar kartu (pengganti CircularProgressIndicator).
 class ProductListSkeleton extends StatelessWidget {
   const ProductListSkeleton({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return ListView.builder(
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.only(top: 4, bottom: 20),
-      itemCount: 4,
-      itemBuilder: (context, index) {
-        return Card(
-          color: Colors.white,
-          elevation: 0.8,
-          margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: Color(0xFFE2E8F0), width: 0.8),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SkeletonShimmer(
-                  width: 84,
-                  height: 84,
-                  borderRadius: BorderRadius.all(Radius.circular(10)),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: const [
-                          Expanded(
-                            child: SkeletonShimmer(
-                              width: double.infinity,
-                              height: 16,
-                            ),
-                          ),
-                          SizedBox(width: 10),
-                          SkeletonShimmer(width: 64, height: 18),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      const SkeletonShimmer(width: 90, height: 12),
-                      const SizedBox(height: 10),
-                      const SkeletonShimmer(width: 150, height: 12),
-                      const SizedBox(height: 14),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: const [
-                          SkeletonShimmer(width: 80, height: 18),
-                          SkeletonShimmer(width: 58, height: 28),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => const ListSkeleton(count: 4);
 }

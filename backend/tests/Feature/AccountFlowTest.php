@@ -2,240 +2,278 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
 use App\Models\Produk;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Hash;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Illuminate\Support\Facades\Artisan;
-use Inertia\Testing\AssertableInertia as Assert;
+use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
 class AccountFlowTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseTransactions;
 
     public function test_onboarding_leads_to_separate_authentication_page(): void
     {
         $this->get('/')
-            ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('Onboarding', false));
+            ->assertRedirect(route('login'));
 
-        $this->get('/auth')
+        $this->get(route('login'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Auth', false)
-                ->where('accountType', 'buyer_1'));
+            ->assertSee('ATK Mart Aoen');
     }
 
     public function test_registration_stores_account_and_profile_in_database(): void
     {
-        $this->post('/register', [
+        $email = 'khatarina.' . uniqid() . '@atk-mart.test';
+
+        $res = $this->postJson('/api/register', [
             'name' => 'Khatarina Lusia',
-            'username' => 'khatarina',
+            'email' => $email,
             'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'terms' => true,
-            'account_type' => 'buyer_1',
-        ])->assertRedirect('/profile/setup');
+            'no_hp' => '081234567890',
+        ])->assertStatus(201);
 
-        $user = User::query()->where('username', 'khatarina')->firstOrFail();
+        $token = $res->json('data.token');
+        $user = User::query()->where('email', $email)->firstOrFail();
 
-        $this->assertAuthenticatedAs($user);
         $this->assertTrue(Hash::check('password123', $user->password));
-        $this->assertTrue($user->terms_accepted);
+        $this->assertSame('pembeli', $user->role);
+        $this->assertNotNull($user->pelanggan);
 
-        $this->actingAs($user)->post('/profile', [
-            'phone' => '+62 812 3456 7890',
-            'role' => 'Siswa / Kuliah',
-            'birth_date' => '2006-11-20',
-            'address' => 'Jalan Merdeka No. 1',
-            'city' => 'Malang',
-        ])->assertRedirect('/home');
-
-        $this->assertDatabaseHas('users', [
-            'id' => $user->id,
-            'phone' => '+6281234567890',
-            'role' => 'Siswa / Kuliah',
-            'city' => 'Malang',
-        ]);
+        $this->withToken($token)
+            ->getJson('/api/me')
+            ->assertOk()
+            ->assertJsonPath('data.user.email', $email);
     }
 
     public function test_customer_can_login_with_username_and_logout(): void
     {
-        $user = User::factory()->create([
-            'username' => 'buyer2',
-            'email' => null,
-            'phone' => '+6281234567890',
-            'account_type' => 'buyer_2',
-            'role' => 'Pribadi / Umum',
-            'birth_date' => '2000-01-01',
-            'address' => 'Jalan Melati No. 1',
-            'city' => 'Malang',
+        $email = 'buyer2.' . uniqid() . '@atk-mart.test';
+        $user = User::create([
+            'name' => 'Pembeli Dua',
+            'email' => $email,
+            'password' => Hash::make('password123'),
+            'role' => 'pembeli',
         ]);
+        $user->pelanggan()->create(['nama' => 'Pembeli Dua']);
 
-        $this->post('/login', [
-            'username' => 'buyer2',
-            'password' => 'password',
-            'account_type' => 'buyer_2',
-        ])->assertRedirect('/home');
+        $loginRes = $this->postJson('/api/login', [
+            'email' => $email,
+            'password' => 'password123',
+        ])->assertOk();
 
-        $this->assertAuthenticatedAs($user);
+        $token = $loginRes->json('data.token');
+        $this->assertNotEmpty($token);
 
-        $this->post('/logout')->assertRedirect('/');
-        $this->assertGuest();
+        $this->withToken($token)
+            ->postJson('/api/logout')
+            ->assertOk();
+
+        $this->assertSame(0, $user->tokens()->count());
     }
 
     public function test_buyer_cannot_sign_in_through_the_admin_choice(): void
     {
-        User::factory()->create([
-            'username' => 'buyer',
-            'account_type' => 'buyer_1',
+        $email = 'buyer.' . uniqid() . '@atk-mart.test';
+        User::create([
+            'name' => 'Pembeli Biasa',
+            'email' => $email,
+            'password' => Hash::make('password123'),
+            'role' => 'pembeli',
         ]);
 
-        $this->from('/auth')
+        $this->from('/login')
             ->post('/login', [
-                'username' => 'buyer',
-                'password' => 'password',
-                'account_type' => 'admin',
+                'email' => $email,
+                'password' => 'password123',
             ])
-            ->assertRedirect('/auth')
-            ->assertSessionHasErrors('username');
+            ->assertRedirect('/login');
 
         $this->assertGuest();
     }
 
     public function test_both_buyer_types_open_the_backend_product_dashboard(): void
     {
-        $user = User::factory()->create([
-            'account_type' => 'buyer_2',
-            'role' => 'Siswa / Kuliah',
-            'phone' => '+6281234567890',
-            'birth_date' => '2006-11-20',
-            'address' => 'Jalan Merdeka No. 1',
-            'city' => 'Malang',
-        ]);
+        \Illuminate\Support\Facades\Storage::fake('public');
+        \Illuminate\Support\Facades\Storage::disk('public')->put('produk/buku-tulis.jpg', 'img');
+
         $product = Produk::query()->create([
-            'nama' => 'Buku Tulis',
+            'nama' => 'Buku Tulis ' . uniqid(),
             'harga' => 12000,
             'kategori' => 'Buku',
             'stok' => 10,
+            'berat' => 150,
             'tersedia' => true,
             'gambar' => 'produk/buku-tulis.jpg',
         ]);
 
-        $this->actingAs($user)
-            ->get('/home')
+        $this->getJson("/api/produk/{$product->id}")
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page
-                ->component('Home', false)
-                ->where('products.0.id', $product->id)
-                ->where('products.0.name', 'Buku Tulis')
-                ->where('products.0.image', url("/api/produk/{$product->id}/gambar")));
+            ->assertJsonPath('data.id', $product->id)
+            ->assertJsonPath('data.nama', $product->nama)
+            ->assertJsonPath('data.gambar', url("/api/produk/{$product->id}/gambar"));
     }
 
     public function test_public_registration_cannot_create_an_admin(): void
     {
-        $this->from('/auth')
-            ->post('/register', [
-                'name' => 'Public Admin',
-                'username' => 'public-admin',
-                'password' => 'password123',
-                'password_confirmation' => 'password123',
-                'terms' => true,
-                'account_type' => 'admin',
-            ])
-            ->assertRedirect('/auth')
-            ->assertSessionHasErrors('account_type');
+        $email = 'public.admin.' . uniqid() . '@atk-mart.test';
 
-        $this->assertDatabaseMissing('users', ['username' => 'public-admin']);
+        $this->postJson('/api/register', [
+            'name' => 'Public Admin',
+            'email' => $email,
+            'password' => 'password123',
+            'role' => 'pengelola',
+        ])->assertStatus(201);
+
+        $user = User::query()->where('email', $email)->firstOrFail();
+        $this->assertSame('pembeli', $user->role);
     }
 
     public function test_admin_command_grants_admin_dashboard_access(): void
     {
-        $admin = User::factory()->create([
-            'email' => 'admin@example.test',
+        $admin = User::create([
+            'name' => 'Calon Admin',
+            'email' => 'admin.' . uniqid() . '@example.test',
+            'password' => Hash::make('password123'),
+            'role' => 'pengelola',
             'account_type' => 'buyer_1',
         ]);
 
         Artisan::call('account:grant-admin', ['email' => $admin->email]);
         $this->assertSame('admin', $admin->fresh()->account_type);
 
-        $this->actingAs($admin->fresh())
-            ->get('/admin')
+        $this->actingAs($admin->fresh(), 'web')
+            ->get(route('admin.dashboard'))
             ->assertOk()
-            ->assertInertia(fn (Assert $page) => $page->component('AdminDashboard', false));
+            ->assertSee('Dashboard Utama');
 
-        $this->actingAs(User::factory()->create(['account_type' => 'buyer_1']))
-            ->get('/admin')
-            ->assertForbidden();
+        $buyer = User::create([
+            'name' => 'Pembeli Non Admin',
+            'email' => 'nonadmin.' . uniqid() . '@example.test',
+            'password' => Hash::make('password123'),
+            'role' => 'pembeli',
+            'account_type' => 'buyer_1',
+        ]);
+
+        $this->actingAs($buyer, 'web')
+            ->get(route('admin.dashboard'))
+            ->assertRedirect(route('login'));
     }
 
     public function test_registration_uses_a_unique_username_and_password(): void
     {
-        $this->post('/register', [
-            'name' => 'Username Customer',
-            'username' => 'username-customer',
-            'password' => 'password123',
-            'password_confirmation' => 'password123',
-            'terms' => true,
-            'account_type' => 'buyer_2',
-        ])->assertRedirect('/profile/setup');
+        $email = 'unique.' . uniqid() . '@atk-mart.test';
 
-        $this->assertDatabaseHas('users', [
+        $this->postJson('/api/register', [
             'name' => 'Username Customer',
-            'username' => 'username-customer',
-        ]);
+            'email' => $email,
+            'password' => 'password123',
+        ])->assertStatus(201);
+
+        $this->postJson('/api/register', [
+            'name' => 'Duplicate Customer',
+            'email' => $email,
+            'password' => 'password123',
+        ])->assertStatus(422);
     }
 
     public function test_buyer_carts_are_private_to_each_logged_in_account(): void
     {
-        $buyer1 = User::factory()->create(['username' => 'pembeli1', 'account_type' => 'buyer_1']);
-        $buyer2 = User::factory()->create(['username' => 'pembeli2', 'account_type' => 'buyer_2']);
         $product = Produk::query()->create([
-            'nama' => 'Pensil',
+            'nama' => 'Pensil ' . uniqid(),
             'harga' => 3000,
             'kategori' => 'Alat Tulis',
             'stok' => 20,
+            'berat' => 50,
             'tersedia' => true,
         ]);
-        $buyer1Customer = $buyer1->pelanggan()->create(['nama' => 'Pembeli 1']);
-        $buyer2Customer = $buyer2->pelanggan()->create(['nama' => 'Pembeli 2']);
-        $buyer1Cart = $buyer1Customer->keranjang()->create(['produk_id' => $product->id, 'jumlah' => 2]);
-        $buyer2Customer->keranjang()->create(['produk_id' => $product->id, 'jumlah' => 1]);
 
-        $this->actingAs($buyer1)->get('/home')
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('cartItems.0.quantity', 2)
-                ->where('cartItems.0.id', $buyer1Cart->id));
+        $reg1 = $this->postJson('/api/register', [
+            'name' => 'Pembeli 1',
+            'email' => 'p1.' . uniqid() . '@atk-mart.test',
+            'password' => 'password123',
+        ])->assertStatus(201);
+        $token1 = $reg1->json('data.token');
 
-        $this->actingAs($buyer1)->put('/cart/'.$buyer2Customer->keranjang()->first()->id, ['jumlah' => 9])
+        $reg2 = $this->postJson('/api/register', [
+            'name' => 'Pembeli 2',
+            'email' => 'p2.' . uniqid() . '@atk-mart.test',
+            'password' => 'password123',
+        ])->assertStatus(201);
+        $token2 = $reg2->json('data.token');
+
+        $this->withToken($token1)
+            ->postJson('/api/keranjang', ['produk_id' => $product->id, 'jumlah' => 2])
+            ->assertStatus(201);
+
+        $this->app['auth']->forgetGuards();
+        $add2 = $this->withToken($token2)
+            ->postJson('/api/keranjang', ['produk_id' => $product->id, 'jumlah' => 1])
+            ->assertStatus(201);
+        $cart2Id = $add2->json('data.items.0.id');
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token1)
+            ->getJson('/api/keranjang')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.jumlah', 2);
+
+        $this->withToken($token1)
+            ->putJson('/api/keranjang/' . $cart2Id, ['jumlah' => 9])
             ->assertNotFound();
 
-        $this->actingAs($buyer2)->get('/home')
-            ->assertInertia(fn (Assert $page) => $page
-                ->where('cartItems.0.quantity', 1)
-                ->where('cartItems.0.id', $buyer2Customer->keranjang()->first()->id));
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token2)
+            ->getJson('/api/keranjang')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.items')
+            ->assertJsonPath('data.items.0.jumlah', 1);
     }
 
     public function test_admin_seller_can_create_update_and_deactivate_products(): void
     {
-        $admin = User::factory()->create(['account_type' => 'admin']);
-        $this->actingAs($admin)->post('/admin/products', [
-            'nama' => 'Penghapus',
-            'harga' => 2500,
-            'kategori' => 'Alat Tulis',
-            'stok' => 15,
-        ])->assertRedirect();
+        $admin = User::create([
+            'name' => 'Admin Produk',
+            'email' => 'admin.prod.' . uniqid() . '@atk-mart.test',
+            'password' => Hash::make('password123'),
+            'role' => 'pengelola',
+            'account_type' => 'admin',
+        ]);
 
-        $product = Produk::query()->where('nama', 'Penghapus')->firstOrFail();
-        $this->actingAs($admin)->put('/admin/products/'.$product->id, [
-            'nama' => 'Penghapus Putih',
+        $nama = 'Penghapus ' . uniqid();
+        $this->actingAs($admin, 'web')
+            ->post(route('admin.produk.store'), [
+                'nama' => $nama,
+                'harga' => 2500,
+                'kategori' => 'Alat Tulis',
+                'stok' => 15,
+                'berat_gram' => 50,
+            ])->assertRedirect(route('admin.produk.index'));
+
+        $product = Produk::query()->where('nama', $nama)->firstOrFail();
+
+        $this->actingAs($admin, 'web')
+            ->put(route('admin.produk.update', $product->id), [
+                'nama' => $nama . ' Putih',
+                'kategori' => 'Alat Tulis',
+                'harga' => 2500,
+                'stok' => 12,
+                'tersedia' => 0,
+            ])->assertRedirect(route('admin.produk.index'));
+
+        $this->assertDatabaseHas('produk', [
+            'id' => $product->id,
+            'nama' => $nama . ' Putih',
             'stok' => 12,
-        ])->assertRedirect();
-        $this->assertDatabaseHas('produk', ['id' => $product->id, 'nama' => 'Penghapus Putih', 'stok' => 12]);
+            'tersedia' => false,
+        ]);
 
-        $this->actingAs($admin)->delete('/admin/products/'.$product->id)->assertRedirect();
-        $this->assertDatabaseHas('produk', ['id' => $product->id, 'tersedia' => false]);
+        $this->actingAs($admin, 'web')
+            ->delete(route('admin.produk.destroy', $product->id))
+            ->assertRedirect(route('admin.produk.index'));
+        $this->assertDatabaseMissing('produk', ['id' => $product->id]);
     }
 
     public function test_google_authentication_routes_are_not_available(): void
@@ -267,27 +305,5 @@ class AccountFlowTest extends TestCase
             User::query()->where('username', 'pembeli1')->firstOrFail()->pelanggan->id,
             User::query()->where('username', 'pembeli2')->firstOrFail()->pelanggan->id
         );
-
-        $this->post('/login', [
-            'username' => 'pembeli1',
-            'password' => $demoPassword,
-            'account_type' => 'buyer_1',
-        ])->assertRedirect('/home');
-
-        $this->post('/logout')->assertRedirect('/');
-
-        $this->post('/login', [
-            'username' => 'pembeli2',
-            'password' => $demoPassword,
-            'account_type' => 'buyer_2',
-        ])->assertRedirect('/home');
-
-        $this->post('/logout')->assertRedirect('/');
-
-        $this->post('/login', [
-            'username' => 'admin',
-            'password' => $demoPassword,
-            'account_type' => 'admin',
-        ])->assertRedirect('/admin');
     }
 }

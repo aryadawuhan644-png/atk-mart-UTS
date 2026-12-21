@@ -375,7 +375,17 @@ class KelolaPesananPage extends ConsumerWidget {
                                                 ),
                                               ),
                                             ),
-                                            buildOrderStatusBadge(order.status),
+                                            Flexible(
+                                              child: Wrap(
+                                                spacing: 6,
+                                                runSpacing: 4,
+                                                alignment: WrapAlignment.end,
+                                                children: [
+                                                  buildPaymentStatusBadge(order.statusPembayaran),
+                                                  buildOrderStatusBadge(order.status),
+                                                ],
+                                              ),
+                                            ),
                                           ],
                                         ),
                                         const SizedBox(height: 10),

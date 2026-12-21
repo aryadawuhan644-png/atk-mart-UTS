@@ -29,6 +29,7 @@ class Product {
   final int harga;
   final String kategori;
   final int stok;
+  final int? berat;
   final bool tersedia;
   final String? deskripsi;
   final bool preOrder;
@@ -42,6 +43,7 @@ class Product {
     required this.harga,
     required this.kategori,
     required this.stok,
+    this.berat,
     required this.tersedia,
     this.deskripsi,
     required this.preOrder,
@@ -56,11 +58,14 @@ class Product {
         harga: json['harga'] as int,
         kategori: json['kategori'] as String,
         stok: json['stok'] as int,
+        berat: (json['berat'] as num?)?.toInt(),
         tersedia: json['tersedia'] as bool,
         deskripsi: json['deskripsi'] as String?,
         preOrder: json['pre_order'] as bool,
         estimasiTersedia: json['estimasi_tersedia'] as String?,
-        gambar: json['gambar'] as String?,
+        gambar: (json['gambar'] as String?)?.isNotEmpty == true
+            ? json['gambar'] as String?
+            : json['gambar_url'] as String?,
         hargaGrosir: (json['harga_grosir'] as List? ?? [])
             .map((e) => HargaGrosirTier.fromJson(e as Map<String, dynamic>))
             .toList(),

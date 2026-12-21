@@ -104,6 +104,10 @@ class ProdukImageWidget extends StatelessWidget {
                   ? '$resolved&v=$specificTick'
                   : '$resolved?v=$specificTick')
               : resolved;
+          final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 2.0;
+          final int decodedWidth = (width != null && width!.isFinite && width! > 0)
+              ? (width! * dpr).round().clamp(64, 1080)
+              : (360 * dpr).round().clamp(360, 1080);
           return ClipRRect(
             borderRadius: radius,
             child: Image.network(
@@ -111,6 +115,7 @@ class ProdukImageWidget extends StatelessWidget {
               key: ValueKey(cacheKey),
               width: width,
               height: height,
+              cacheWidth: decodedWidth,
               fit: fit,
               frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
                 if (wasSynchronouslyLoaded) return child;

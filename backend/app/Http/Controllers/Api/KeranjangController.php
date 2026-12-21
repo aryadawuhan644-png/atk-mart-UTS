@@ -82,7 +82,15 @@ class KeranjangController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
-        $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
+        $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', 0);
+        if ($pelangganId <= 0) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '401',
+                'message' => 'Token tidak valid atau tidak disertakan',
+                'data' => null,
+            ], 401);
+        }
         $kurirId = $request->query('kurir_id') ? (int) $request->query('kurir_id') : null;
         $wilayahId = $request->query('wilayah_id') ? (int) $request->query('wilayah_id') : null;
         
@@ -115,7 +123,15 @@ class KeranjangController extends Controller
             'jumlah' => 'required|integer|min:1',
         ]);
 
-        $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
+        $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', 0);
+        if ($pelangganId <= 0) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '401',
+                'message' => 'Token tidak valid atau tidak disertakan',
+                'data' => null,
+            ], 401);
+        }
         $produk = Produk::find($validated['produk_id']);
 
         if (!$produk) {
@@ -188,7 +204,15 @@ class KeranjangController extends Controller
             'jumlah.min' => 'Jumlah harus lebih besar dari nol.',
         ]);
 
-        $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
+        $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', 0);
+        if ($pelangganId <= 0) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '401',
+                'message' => 'Token tidak valid atau tidak disertakan',
+                'data' => null,
+            ], 401);
+        }
         $item = Keranjang::with('produk')->where('pelanggan_id', $pelangganId)->where('id', $id)->first();
 
         if (!$item) {
@@ -237,7 +261,15 @@ class KeranjangController extends Controller
      */
     public function destroy(Request $request, int $id): JsonResponse
     {
-        $pelangganId = (int) $request->attributes->get('pelanggan_id', 1);
+        $pelangganId = (int) $request->attributes->get('auth_pelanggan_id', 0);
+        if ($pelangganId <= 0) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '401',
+                'message' => 'Token tidak valid atau tidak disertakan',
+                'data' => null,
+            ], 401);
+        }
         $item = Keranjang::where('pelanggan_id', $pelangganId)->where('id', $id)->first();
 
         if (!$item) {

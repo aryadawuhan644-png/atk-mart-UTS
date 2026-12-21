@@ -8,17 +8,25 @@ import 'package:atkmart_mobile/api/api_config.dart';
 import 'package:atkmart_mobile/api/layanan_api.dart';
 import 'package:atkmart_mobile/api/models/checkout_request.dart';
 import 'package:atkmart_mobile/core/motion.dart';
+import 'package:atkmart_mobile/core/offline_cache.dart';
+import 'package:atkmart_mobile/main.dart' show DemoAccount, SessionPengguna;
 import 'package:atkmart_mobile/providers/cart_provider.dart';
 import 'package:atkmart_mobile/providers/checkout_provider.dart';
 import 'package:atkmart_mobile/providers/orders_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   setUp(() {
+    SharedPreferences.setMockInitialValues({});
+    OfflineCache.setActiveUserScope('1');
+    SessionPengguna.login(DemoAccount.pembeli1);
     ApiConfig.setCustomToken('token-pembeli-test');
     StateKeranjang.reset();
   });
 
   tearDown(() {
+    SessionPengguna.logout();
+    OfflineCache.setActiveUserScope(null);
     ApiConfig.clearCustomToken();
     StateKeranjang.reset();
   });

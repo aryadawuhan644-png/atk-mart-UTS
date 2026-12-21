@@ -1,17 +1,22 @@
-﻿// lib/main.dart
+// lib/main.dart
 // Entry point for ATK Mart mobile app.
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'admin_preferences.dart';
+import 'widgets/offline_banner.dart';
 import 'api/api_config.dart';
+import 'providers/auth_provider.dart';
 import 'api/layanan_api.dart';
+import 'core/app_navigator.dart';
 import 'core/motion.dart';
 import 'pages/admin/dashboard_page.dart';
 import 'pages/buyer/buyer_shell_page.dart';
-import 'pages/login/login_demo_page.dart';
+import 'services/fcm_service.dart';
 import 'theme/app_theme.dart';
 
 // Re-exports untuk kompatibilitas test dan import eksternal
@@ -39,6 +44,7 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await ApiConfig.initLocalConfig();
   await AdminPreferences.initialize();
+  await FcmService.initializeFirebase();
   runApp(const ProviderScope(child: AtkMartApp()));
 }
 
@@ -151,7 +157,8 @@ class SessionPengguna {
   static bool get isPengelola => _currentAccount?.role == 'pengelola';
 
   static void addListener(void Function() listener) => _listeners.add(listener);
-  static void removeListener(void Function() listener) => _listeners.remove(listener);
+  static void removeListener(void Function() listener) =>
+      _listeners.remove(listener);
   static void _notifyListeners() {
     for (final l in List.of(_listeners)) {
       l();
@@ -190,8 +197,15 @@ class AtkMartApp extends StatelessWidget {
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: AdminPreferences.themeMode,
       builder: (context, themeMode, _) => MaterialApp(
+        navigatorKey: appNavigatorKey,
         title: 'ATK Mart',
         debugShowCheckedModeBanner: false,
+        builder: (context, child) => Column(
+          children: [
+            const OfflineBanner(),
+            Expanded(child: child ?? const SizedBox.shrink()),
+          ],
+        ),
         theme: AppTheme.light,
         darkTheme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
@@ -215,18 +229,17 @@ class AtkMartApp extends StatelessWidget {
   }
 }
 
-
 // ---------------------------------------------------------------------------
 // Splash Screen — ditampilkan saat aplikasi pertama kali dibuka
 // ---------------------------------------------------------------------------
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _ctrl;
   late final Animation<double> _fadeAnim;
@@ -238,7 +251,7 @@ class _SplashScreenState extends State<SplashScreen>
     SystemChrome.setSystemUIOverlayStyle(
       const SystemUiOverlayStyle(
         statusBarColor: Colors.transparent,
-        statusBarIconBrightness: Brightness.light,
+        statusBarIconBrightness: Brightness.dark,
       ),
     );
     _ctrl = AnimationController(
@@ -246,33 +259,40 @@ class _SplashScreenState extends State<SplashScreen>
       duration: const Duration(milliseconds: 900),
     );
     _fadeAnim = CurvedAnimation(parent: _ctrl, curve: Curves.easeOut);
-    _scaleAnim = Tween<double>(begin: 0.80, end: 1.0).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack),
-    );
+    _scaleAnim = Tween<double>(
+      begin: 0.80,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeOutBack));
     _ctrl.forward();
-    _navigate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _navigate();
+    });
   }
 
   Future<void> _navigate() async {
-    // Tunggu animasi dan persiapan minimal (ApiConfig sudah selesai di main())
-    await Future.delayed(const Duration(milliseconds: 1100));
+    await Future.wait([
+      ref.read(authProvider.notifier).checkSession(),
+      Future.delayed(const Duration(milliseconds: 1100)),
+    ]);
     if (!mounted) return;
-    final Widget dest = SessionPengguna.isLoggedIn
-        ? (SessionPengguna.isPengelola
+    final authState = ref.read(authProvider);
+    final Widget dest = authState.isAuthenticated
+        ? (authState.isPengelola
               ? const AdminDashboardPage()
               : const PembeliShellPage())
-        : const LoginDemoPage();
+        : const PembeliShellPage();
     Navigator.pushReplacement(
       context,
       PageRouteBuilder(
         pageBuilder: (context2, anim, secondary) => dest,
-        transitionsBuilder: (context2, anim, secondary, child) => FadeTransition(
-          opacity: anim,
-          child: child,
-        ),
+        transitionsBuilder: (context2, anim, secondary, child) =>
+            FadeTransition(opacity: anim, child: child),
         transitionDuration: const Duration(milliseconds: 400),
       ),
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(ref.read(fcmServiceProvider).onNavigatorReady());
+    });
   }
 
   @override
@@ -284,7 +304,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B2342),
+      backgroundColor: Colors.white,
       body: Center(
         child: FadeTransition(
           opacity: _fadeAnim,
@@ -293,52 +313,72 @@ class _SplashScreenState extends State<SplashScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // Logo container
-                Container(
-                  width: 88,
-                  height: 88,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      width: 1.5,
+                Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      width: 84,
+                      height: 84,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0B2342),
+                        borderRadius: BorderRadius.circular(26),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x180B2342),
+                            blurRadius: 24,
+                            offset: Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.storefront_rounded,
+                        color: Colors.white,
+                        size: 40,
+                      ),
                     ),
-                  ),
-                  child: const Icon(
-                    Icons.storefront_rounded,
-                    color: Colors.white,
-                    size: 44,
-                  ),
+                    Positioned(
+                      right: -4,
+                      bottom: -4,
+                      child: Container(
+                        width: 24,
+                        height: 24,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF059669),
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
                 const Text(
                   'ATK Mart',
                   style: TextStyle(
-                    fontSize: 32,
+                    fontSize: 30,
                     fontWeight: FontWeight.w800,
-                    color: Colors.white,
+                    color: Color(0xFF0B2342),
                     letterSpacing: -0.8,
                   ),
                 ),
                 const SizedBox(height: 6),
-                Text(
-                  'Alat Tulis & Perlengkapan Belajar',
+                const Text(
+                  'Alat Tulis & Perlengkapan Kantor Modern',
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
-                    color: Colors.white.withValues(alpha: 0.65),
-                    letterSpacing: 0.2,
+                    color: Color(0xFF6B7280),
+                    letterSpacing: 0.1,
                   ),
                 ),
-                const SizedBox(height: 48),
-                SizedBox(
-                  width: 24,
-                  height: 24,
+                const SizedBox(height: 44),
+                const SizedBox(
+                  width: 22,
+                  height: 22,
                   child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
+                    strokeWidth: 2.2,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      Colors.white.withValues(alpha: 0.5),
+                      Color(0xFF0B2342),
                     ),
                   ),
                 ),
@@ -350,6 +390,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 }
+
 // ---------------------------------------------------------------------------
 // Notifier sinkronisasi data produk global
 // ---------------------------------------------------------------------------
@@ -360,13 +401,19 @@ final ValueNotifier<int> produkUpdateNotifier = ValueNotifier<int>(0);
 // ---------------------------------------------------------------------------
 String formatAppErrorMessage(Object error) {
   if (error is NetworkException) {
-    return 'Gagal terhubung ke server ATK Mart Aoen.\nPastikan backend Laravel berjalan dan koneksi internet aktif.';
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.';
   }
   if (error is RequestTimeoutException) {
-    return 'Permintaan ke server melebihi batas waktu (15 detik). Silakan coba lagi.';
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Permintaan ke server melebihi batas waktu (15 detik). Silakan coba lagi.';
   }
   if (error is UnauthorizedException) {
-    return 'Sesi tidak sah. Token autentikasi tidak valid atau belum diatur.';
+    return error.message.isNotEmpty
+        ? error.message
+        : 'Sesi tidak sah. Token autentikasi tidak valid atau belum diatur.';
   }
   if (error is ForbiddenException) {
     return 'Akses ditolak: Anda tidak memiliki wewenang untuk tindakan ini.';
@@ -411,7 +458,7 @@ String formatAppErrorMessage(Object error) {
       str.contains('Failed host lookup') ||
       str.contains('ClientException') ||
       str.contains('Connection refused')) {
-    return 'Gagal terhubung ke server ATK Mart.\nPastikan backend Laravel berjalan di http://127.0.0.1:8000.';
+    return 'Gagal terhubung ke server ATK Mart.\nPeriksa koneksi internet Anda lalu coba lagi.';
   }
   if (str.contains('RequestTimeoutException') ||
       str.contains('TimeoutException') ||

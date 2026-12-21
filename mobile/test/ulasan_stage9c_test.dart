@@ -1,0 +1,72 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:atkmart_mobile/api/api_config.dart';
+import 'package:atkmart_mobile/api/layanan_api.dart';
+import 'package:atkmart_mobile/pages/buyer/ulasan/produk_ulasan_page.dart';
+import 'package:atkmart_mobile/pages/buyer/ulasan/ulasan_form_page.dart';
+
+void main() {
+  setUp(() {
+    ApiConfig.setCustomToken('token-pembeli-test');
+  });
+
+  tearDown(() {
+    ApiConfig.clearCustomToken();
+    LayananApi.setMockClient(null);
+  });
+
+  testWidgets('ProdukUlasanPage menampilkan ringkasan rating, daftar ulasan, dan filter', (tester) async {
+    LayananApi.setMockClient(MockClient((req) async {
+      return http.Response(
+        jsonEncode({
+          'status': 'sukses',
+          'code': '200',
+          'data': {
+            'summary': {'rating_rata_rata': 4.5, 'total_ulasan': 2},
+            'items': [
+              {
+                'id': 1,
+                'produk_id': 10,
+                'rating': 5,
+                'komentar': 'Mantap sekali',
+                'nama_pembeli': 'Budi',
+                'fotos': [],
+              },
+            ],
+            'pagination': {'current_page': 1, 'last_page': 1, 'per_page': 10, 'total': 1},
+          },
+        }),
+        200,
+      );
+    }));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ProdukUlasanPage(produkId: 10, namaProduk: 'Pulpen Gel'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('4.5'), findsOneWidget);
+    expect(find.text('(2 ulasan)'), findsOneWidget);
+    expect(find.text('Mantap sekali'), findsOneWidget);
+    expect(find.text('Dengan Foto'), findsOneWidget);
+    expect(find.text('5 ★'), findsNWidgets(2));
+  });
+
+  testWidgets('UlasanFormPage merender rating bintang dan kolom komentar', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: UlasanFormPage(pesananDetailId: 99, namaProduk: 'Buku Tulis'),
+      ),
+    );
+
+    expect(find.text('Buku Tulis'), findsOneWidget);
+    expect(find.text('Kirim Ulasan'), findsOneWidget);
+    expect(find.text('Galeri'), findsOneWidget);
+    expect(find.text('Kamera'), findsOneWidget);
+  });
+}

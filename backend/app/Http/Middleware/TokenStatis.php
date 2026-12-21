@@ -4,6 +4,8 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
+use PHPOpenSourceSaver\JWTAuth\Exceptions\JWTException;
+use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Symfony\Component\HttpFoundation\Response;
 
 class TokenStatis
@@ -34,29 +36,83 @@ class TokenStatis
         }
 
         $token = $matches[1];
-        // Gunakan config() bukan env() agar berfungsi saat config:cache aktif
-        $tokenPembeli = config('atk.token_pembeli', '');
-        $tokenPembeli2 = config('atk.token_pembeli_2', '');
-        $tokenPengelola = config('atk.token_pengelola', '');
 
-        // Guard: jika config belum dikonfigurasi (nilai kosong), tolak semua request
-        // agar tidak ada token kosong yang secara tidak sengaja cocok
-        if ($tokenPembeli === '' && $tokenPengelola === '') {
+        // 1. Cek JWT (guard api) terlebih dahulu
+        if (substr_count($token, '.') === 2) {
+            try {
+                $user = JWTAuth::setToken($token)->authenticate();
+            } catch (JWTException) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '401',
+                    'message' => 'Token tidak valid atau sudah kedaluwarsa',
+                    'data' => null,
+                ], 401);
+            }
+
+            if ($user instanceof \App\Models\User) {
+                $role = $user->role ?: 'pembeli';
+                $pelanggan = $user->pelanggan ?? \App\Models\Pelanggan::firstOrCreate(
+                    ['user_id' => $user->id],
+                    ['nama' => $user->name]
+                );
+
+                $request->setUserResolver(fn () => $user);
+                $request->attributes->set('auth_role', $role);
+                $request->attributes->set('auth_pelanggan_id', $pelanggan->id);
+                $request->attributes->set('pelanggan_id', $pelanggan->id);
+
+                return $next($request);
+            }
+
             return response()->json([
                 'status' => 'gagal',
-                'code' => '500',
-                'message' => 'Konfigurasi token server belum diatur. Hubungi administrator.',
+                'code' => '401',
+                'message' => 'Token tidak valid atau tidak disertakan',
                 'data' => null,
-            ], 500);
+            ], 401);
         }
 
-        if ($token === $tokenPembeli && $tokenPembeli !== '') {
+        // 2. Cek Laravel Sanctum PersonalAccessToken (kompatibilitas token lama)
+        $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($token);
+        if ($accessToken && $accessToken->tokenable instanceof \App\Models\User) {
+            $user = $accessToken->tokenable;
+            $role = $user->role ?: 'pembeli';
+            $pelanggan = $user->pelanggan ?? \App\Models\Pelanggan::firstOrCreate(
+                ['user_id' => $user->id],
+                ['nama' => $user->name]
+            );
+
+            $request->setUserResolver(fn () => $user);
+            $request->attributes->set('auth_role', $role);
+            $request->attributes->set('auth_pelanggan_id', $pelanggan->id);
+            $request->attributes->set('pelanggan_id', $pelanggan->id);
+
+            return $next($request);
+        }
+
+        // 2. Fallback ke Token Statis (hanya untuk local/testing; dinonaktifkan di production)
+        // Gunakan config() bukan env() agar berfungsi saat config:cache aktif
+        $tokenPembeli = (string) config('atk.token_pembeli', '');
+        $tokenPembeli2 = (string) config('atk.token_pembeli_2', '');
+        $tokenPengelola = (string) config('atk.token_pengelola', '');
+
+        if (app()->isProduction() || ($tokenPembeli === '' && $tokenPembeli2 === '' && $tokenPengelola === '')) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '401',
+                'message' => 'Token tidak valid atau tidak disertakan',
+                'data' => null,
+            ], 401);
+        }
+
+        if ($tokenPembeli !== '' && hash_equals($tokenPembeli, $token)) {
             $role = 'pembeli';
             $pelangganId = 1;
-        } elseif ($token === $tokenPembeli2 && $tokenPembeli2 !== '') {
+        } elseif ($tokenPembeli2 !== '' && hash_equals($tokenPembeli2, $token)) {
             $role = 'pembeli';
             $pelangganId = 2;
-        } elseif ($token === $tokenPengelola && $tokenPengelola !== '') {
+        } elseif ($tokenPengelola !== '' && hash_equals($tokenPengelola, $token)) {
             $role = 'pengelola';
             $pelangganId = 1;
         } else {
@@ -79,6 +135,7 @@ class TokenStatis
 
         // Terapkan identitas ke request attributes (tidak dapat dimanipulasi oleh input query/body klien)
         $request->attributes->set('auth_role', $role);
+        $request->attributes->set('auth_pelanggan_id', $pelangganId);
         $request->attributes->set('pelanggan_id', $pelangganId);
 
         // Timpa input jika klien mencoba mengirim pelanggan_id atau auth_role

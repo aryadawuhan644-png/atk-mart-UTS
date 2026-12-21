@@ -6,13 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Models\HargaGrosir;
 use App\Models\PesananDetail;
 use App\Models\Produk;
+use App\Services\ProductImageService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
 class ProdukController extends Controller
 {
+    public const KATEGORI_CACHE_KEY = 'katalog:kategori:v1';
     /**
      * Format data produk sesuai kontrak PRD (Bagian 10.3).
      */
@@ -97,6 +100,29 @@ class ProdukController extends Controller
      * Endpoint 2: GET /api/produk/{id}
      * Menampilkan detail satu produk.
      */
+    public function kategori(): JsonResponse
+    {
+        $buildKategori = static fn (): array => \App\Models\Kategori::orderBy('nama')
+            ->get(['id', 'nama'])
+            ->map(fn ($k) => [
+                'id' => (int) $k->id,
+                'nama' => (string) $k->nama,
+            ])
+            ->values()
+            ->all();
+
+        $kategoris = app()->environment('testing')
+            ? $buildKategori()
+            : Cache::remember(self::KATEGORI_CACHE_KEY, now()->addSeconds(300), $buildKategori);
+
+        return response()->json([
+            'status' => 'sukses',
+            'code' => '200',
+            'message' => 'Daftar kategori berhasil diambil',
+            'data' => $kategoris,
+        ]);
+    }
+
     public function show(int $id): JsonResponse
     {
         $produk = Produk::with('hargaGrosir')->find($id);
@@ -118,6 +144,96 @@ class ProdukController extends Controller
         ], 200);
     }
 
+    public function rekomendasi(int $id): JsonResponse
+    {
+        $produk = Produk::find($id);
+        if (!$produk) {
+            return response()->json([
+                'status' => 'gagal',
+                'code' => '404',
+                'message' => 'Produk tidak ditemukan',
+                'data' => null,
+            ], 404);
+        }
+
+        $limit = 10;
+        $selectedIds = [$produk->id];
+        $results = collect();
+
+        $baseFilter = fn ($q) => $q->where('tersedia', true)
+            ->where(function ($sub) {
+                $sub->where('stok', '>', 0)->orWhere('pre_order', true);
+            });
+
+        // 1. Kategori yang sama
+        $sameCategory = Produk::with('hargaGrosir')
+            ->whereNotIn('id', $selectedIds)
+            ->where('kategori', $produk->kategori)
+            ->tap($baseFilter)
+            ->orderByDesc('id')
+            ->limit(6)
+            ->get();
+
+        foreach ($sameCategory as $item) {
+            $results->push($item);
+            $selectedIds[] = $item->id;
+        }
+
+        // 2. Produk terlaris
+        if ($results->count() < $limit) {
+            $needed = $limit - $results->count();
+            $bestsellerIds = \App\Models\PesananDetail::query()
+                ->join('pesanan', 'pesanan_detail.pesanan_id', '=', 'pesanan.id')
+                ->join('produk', 'pesanan_detail.produk_id', '=', 'produk.id')
+                ->whereNotIn('produk.id', $selectedIds)
+                ->where('produk.tersedia', true)
+                ->where(function ($sub) {
+                    $sub->where('produk.stok', '>', 0)->orWhere('produk.pre_order', true);
+                })
+                ->whereIn('pesanan.status', ['selesai', 'dibayar', 'diproses', 'dikirim'])
+                ->select('produk.id', \Illuminate\Support\Facades\DB::raw('SUM(pesanan_detail.jumlah) as total_terjual'))
+                ->groupBy('produk.id')
+                ->orderByDesc('total_terjual')
+                ->limit($needed)
+                ->pluck('produk.id')
+                ->all();
+
+            if (!empty($bestsellerIds)) {
+                $bestsellers = Produk::with('hargaGrosir')
+                    ->whereIn('id', $bestsellerIds)
+                    ->get()
+                    ->keyBy('id');
+                foreach ($bestsellerIds as $bid) {
+                    if ($bestsellers->has($bid)) {
+                        $results->push($bestsellers->get($bid));
+                        $selectedIds[] = $bid;
+                    }
+                }
+            }
+        }
+
+        // 3. Produk aktif terbaru lainnya
+        if ($results->count() < $limit) {
+            $needed = $limit - $results->count();
+            $fallback = Produk::with('hargaGrosir')
+                ->whereNotIn('id', $selectedIds)
+                ->tap($baseFilter)
+                ->orderByDesc('id')
+                ->limit($needed)
+                ->get();
+            foreach ($fallback as $item) {
+                $results->push($item);
+            }
+        }
+
+        return response()->json([
+            'status' => 'sukses',
+            'code' => '200',
+            'message' => 'Rekomendasi produk berhasil diambil',
+            'data' => $results->take($limit)->map(fn (Produk $p) => self::formatProduk($p))->values(),
+        ]);
+    }
+
     /**
      * Endpoint Publik: GET /api/produk/{id}/gambar
      * Mengembalikan file gambar fisik produk melalui API publik dengan header CORS dan Content-Type yang sesuai.
@@ -125,7 +241,14 @@ class ProdukController extends Controller
     public static function syncProductImagesCache(): void
     {
         try {
-            $map = Produk::whereNotNull('gambar')->pluck('gambar', 'id')->toArray();
+            $rawMap = Produk::whereNotNull('gambar')->pluck('gambar', 'id')->toArray();
+            $map = [];
+            foreach ($rawMap as $id => $path) {
+                $normalized = ProductImageService::normalizePath($path);
+                if ($normalized !== null) {
+                    $map[$id] = $normalized;
+                }
+            }
             @file_put_contents(storage_path('framework/product_images.json'), json_encode($map));
         } catch (\Throwable $e) {}
     }
@@ -143,7 +266,9 @@ class ProdukController extends Controller
             ], 404);
         }
 
-        if (!Storage::disk('public')->exists($produk->gambar)) {
+        $normalizedPath = ProductImageService::normalizePath($produk->gambar);
+
+        if (!$normalizedPath || !Storage::disk('public')->exists($normalizedPath)) {
             return response()->json([
                 'status' => 'gagal',
                 'code' => '404',
@@ -152,8 +277,8 @@ class ProdukController extends Controller
             ], 404);
         }
 
-        $fullPath = Storage::disk('public')->path($produk->gambar);
-        $mimeType = Storage::disk('public')->mimeType($produk->gambar) ?: 'image/jpeg';
+        $fullPath = Storage::disk('public')->path($normalizedPath);
+        $mimeType = Storage::disk('public')->mimeType($normalizedPath) ?: 'image/jpeg';
         $etag = sprintf('%x-%x', filemtime($fullPath), filesize($fullPath));
 
         $ifNoneMatch = $request->header('If-None-Match');
@@ -198,39 +323,58 @@ class ProdukController extends Controller
                 'required_with:harga_grosir|integer|min:1',
         ]);
 
-        $produk = DB::transaction(function () use ($validated) {
-            $dataProduk = [
-                'nama' => $validated['nama'],
-                'harga' => $validated['harga'],
-                'kategori' => $validated['kategori'],
-                'stok' => $validated['stok'],
-                'tersedia' => $validated['tersedia'] ?? true,
-                'deskripsi' => $validated['deskripsi'] ?? null,
-                'pre_order' => $validated['pre_order'] ?? false,
-                'estimasi_tersedia' =>
-                    $validated['estimasi_tersedia'] ?? null,
-
-                'gambar' => isset($validated['gambar'])
-                    ? $validated['gambar']->store('produk', 'public')
-                    : null,
-            ];
-
-            $created = Produk::create($dataProduk);
-
-            if (!empty($validated['harga_grosir'])) {
-                foreach ($validated['harga_grosir'] as $tier) {
-                    HargaGrosir::create([
-                        'produk_id' => $created->id,
-                        'min_kuantitas' => $tier['min_kuantitas'],
-                        'harga_satuan' => $tier['harga_satuan'],
-                    ]);
-                }
+        $gambarBaru = null;
+        if ($request->hasFile('gambar')) {
+            $gambarBaru = $request->file('gambar')->store('produk', 'public');
+            if ($gambarBaru === false) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '500',
+                    'message' => 'Gagal menyimpan file gambar produk',
+                    'data' => null,
+                ], 500);
             }
+        }
 
-            return $created->fresh('hargaGrosir');
-        });
+        try {
+            $produk = DB::transaction(function () use ($validated, $gambarBaru) {
+                $dataProduk = [
+                    'nama' => $validated['nama'],
+                    'harga' => $validated['harga'],
+                    'kategori' => $validated['kategori'],
+                    'stok' => $validated['stok'],
+                    'tersedia' => $validated['tersedia'] ?? true,
+                    'deskripsi' => $validated['deskripsi'] ?? null,
+                    'pre_order' => $validated['pre_order'] ?? false,
+                    'estimasi_tersedia' =>
+                        $validated['estimasi_tersedia'] ?? null,
+
+                    'gambar' => $gambarBaru,
+                ];
+
+                $created = Produk::create($dataProduk);
+
+                if (!empty($validated['harga_grosir'])) {
+                    foreach ($validated['harga_grosir'] as $tier) {
+                        HargaGrosir::create([
+                            'produk_id' => $created->id,
+                            'min_kuantitas' => $tier['min_kuantitas'],
+                            'harga_satuan' => $tier['harga_satuan'],
+                        ]);
+                    }
+                }
+
+                return $created->fresh('hargaGrosir');
+            });
+        } catch (\Throwable $e) {
+            if ($gambarBaru) {
+                ProductImageService::deleteStoredImage($gambarBaru);
+            }
+            throw $e;
+        }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',
@@ -289,38 +433,55 @@ class ProdukController extends Controller
             $gambarBaru = $request->file('gambar')
                 ->store('produk', 'public');
 
+            if ($gambarBaru === false) {
+                return response()->json([
+                    'status' => 'gagal',
+                    'code' => '500',
+                    'message' => 'Gagal menyimpan file gambar produk',
+                    'data' => null,
+                ], 500);
+            }
+
             $dataProduk['gambar'] = $gambarBaru;
         }
 
-        $updatedProduk = DB::transaction(function () use (
-            $produk,
-            $validated,
-            $dataProduk
-        ) {
-            $produk->update($dataProduk);
+        try {
+            $updatedProduk = DB::transaction(function () use (
+                $produk,
+                $validated,
+                $dataProduk
+            ) {
+                $produk->update($dataProduk);
 
-            if (array_key_exists('harga_grosir', $validated)) {
-                $produk->hargaGrosir()->delete();
+                if (array_key_exists('harga_grosir', $validated)) {
+                    $produk->hargaGrosir()->delete();
 
-                if (!empty($validated['harga_grosir'])) {
-                    foreach ($validated['harga_grosir'] as $tier) {
-                        HargaGrosir::create([
-                            'produk_id' => $produk->id,
-                            'min_kuantitas' => $tier['min_kuantitas'],
-                            'harga_satuan' => $tier['harga_satuan'],
-                        ]);
+                    if (!empty($validated['harga_grosir'])) {
+                        foreach ($validated['harga_grosir'] as $tier) {
+                            HargaGrosir::create([
+                                'produk_id' => $produk->id,
+                                'min_kuantitas' => $tier['min_kuantitas'],
+                                'harga_satuan' => $tier['harga_satuan'],
+                            ]);
+                        }
                     }
                 }
+
+                return $produk->fresh('hargaGrosir');
+            });
+        } catch (\Throwable $e) {
+            if ($gambarBaru) {
+                ProductImageService::deleteStoredImage($gambarBaru);
             }
+            throw $e;
+        }
 
-            return $produk->fresh('hargaGrosir');
-        });
-
-        if ($gambarBaru && $gambarLama) {
-            Storage::disk('public')->delete($gambarLama);
+        if ($gambarBaru && $gambarLama && ProductImageService::normalizePath($gambarBaru) !== ProductImageService::normalizePath($gambarLama)) {
+            ProductImageService::deleteStoredImage($gambarLama);
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',
@@ -369,10 +530,11 @@ class ProdukController extends Controller
         $produk->delete();
 
         if ($gambar) {
-            Storage::disk('public')->delete($gambar);
+            ProductImageService::deleteStoredImage($gambar);
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',
@@ -400,17 +562,20 @@ class ProdukController extends Controller
         }
 
         if ($produk->gambar) {
-            try {
-                Storage::disk('public')->delete($produk->gambar);
-            } catch (\Throwable $e) {
-                // Abaikan jika file fisik sudah tidak ada
-            }
+            $gambarLama = $produk->gambar;
 
             $produk->gambar = null;
             $produk->save();
+
+            try {
+                ProductImageService::deleteStoredImage($gambarLama);
+            } catch (\Throwable $e) {
+                // Abaikan jika file fisik sudah tidak ada
+            }
         }
 
         self::syncProductImagesCache();
+        Cache::forget(KatalogPromosiController::CACHE_KEY);
 
         return response()->json([
             'status' => 'sukses',

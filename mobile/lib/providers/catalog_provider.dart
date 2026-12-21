@@ -5,6 +5,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../api/layanan_api.dart';
 import '../api/models/product.dart';
+import '../core/connectivity_state.dart';
 
 // ---------------------------------------------------------------------------
 // CatalogState – immutable state untuk halaman katalog
@@ -74,8 +75,17 @@ class CatalogState {
 // CatalogNotifier – mengelola state katalog produk
 // ---------------------------------------------------------------------------
 class CatalogNotifier extends AsyncNotifier<CatalogState> {
-  static const int _perPage = 10;
+  static const int _perPage = 16;
   final LayananApi _api = LayananApi();
+  bool _isFetchingMore = false;
+
+  List<Product> _deduplicate(List<Product> items) {
+    final seen = <int, Product>{};
+    for (final p in items) {
+      seen[p.id] = p;
+    }
+    return seen.values.toList();
+  }
 
   @override
   Future<CatalogState> build() async {
@@ -106,9 +116,15 @@ class CatalogNotifier extends AsyncNotifier<CatalogState> {
       kategori: kategoriParam,
     );
 
+    final merged = _deduplicate([...existing, ...result.products]);
+    final hasMore = !ConnectivityState.isOffline &&
+        result.hasMorePages &&
+        result.currentPage < result.lastPage &&
+        result.products.isNotEmpty;
+
     return CatalogState(
-      products: [...existing, ...result.products],
-      hasMore: result.hasMorePages,
+      products: merged,
+      hasMore: hasMore,
       currentPage: result.currentPage,
       lastPage: result.lastPage,
       isLoadingMore: false,
@@ -133,11 +149,16 @@ class CatalogNotifier extends AsyncNotifier<CatalogState> {
 
   /// Load halaman berikutnya (pagination)
   Future<void> loadMore() async {
+    if (_isFetchingMore || ConnectivityState.isOffline) return;
     final current = state.value;
-    if (current == null || !current.hasMore || current.isLoadingMore || current.currentPage >= current.lastPage) {
+    if (current == null ||
+        !current.hasMore ||
+        current.isLoadingMore ||
+        current.currentPage >= current.lastPage) {
       return;
     }
 
+    _isFetchingMore = true;
     state = AsyncData(current.copyWith(isLoadingMore: true, loadMoreError: null));
     final nextPage = current.currentPage + 1;
     try {
@@ -152,16 +173,27 @@ class CatalogNotifier extends AsyncNotifier<CatalogState> {
         kategori: kategoriParam,
       );
 
-      state = AsyncData(current.copyWith(
-        products: [...current.products, ...result.products],
-        hasMore: result.hasMorePages,
+      final latest = state.value ?? current;
+      final merged = _deduplicate([...latest.products, ...result.products]);
+      final addedNew = merged.length > latest.products.length;
+      final hasMore = !ConnectivityState.isOffline &&
+          addedNew &&
+          result.hasMorePages &&
+          result.currentPage < result.lastPage;
+
+      state = AsyncData(latest.copyWith(
+        products: merged,
+        hasMore: hasMore,
         currentPage: result.currentPage,
         lastPage: result.lastPage,
         isLoadingMore: false,
         loadMoreError: null,
       ));
     } catch (e) {
-      state = AsyncData(current.copyWith(isLoadingMore: false, loadMoreError: e));
+      final latest = state.value ?? current;
+      state = AsyncData(latest.copyWith(isLoadingMore: false, loadMoreError: e));
+    } finally {
+      _isFetchingMore = false;
     }
   }
 

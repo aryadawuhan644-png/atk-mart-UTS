@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../core/motion.dart';
+import '../../widgets/floating_pill_nav.dart';
 import 'catalog/catalog_page.dart';
 import 'orders/pesanan_saya_page.dart';
 import 'orders/riwayat_pesanan_page.dart';
@@ -75,45 +76,35 @@ class _PembeliShellPageState extends State<PembeliShellPage> {
         index: _currentIndex,
         children: List.generate(4, _buildTab),
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          border: Border(top: BorderSide(color: Color(0xFFE5E7EB), width: 1)),
-        ),
-        child: NavigationBar(
-          height: 66,
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.transparent,
-          elevation: 0,
-          indicatorColor: const Color(0xFFEAF0F7),
-          indicatorShape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          selectedIndex: _currentIndex,
-          onDestinationSelected: _onDestinationSelected,
-          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-          destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.storefront_outlined, color: Color(0xFF6B7280), size: 22),
-              selectedIcon: Icon(Icons.storefront_rounded, color: Color(0xFF0B2342), size: 22),
-              label: 'Katalog',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.local_shipping_outlined, color: Color(0xFF6B7280), size: 22),
-              selectedIcon: Icon(Icons.local_shipping_rounded, color: Color(0xFF0B2342), size: 22),
-              label: 'Pesanan',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.history_rounded, color: Color(0xFF6B7280), size: 22),
-              selectedIcon: Icon(Icons.history_rounded, color: Color(0xFF0B2342), size: 22),
-              label: 'Riwayat',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded, color: Color(0xFF6B7280), size: 22),
-              selectedIcon: Icon(Icons.person_rounded, color: Color(0xFF0B2342), size: 22),
-              label: 'Profil',
-            ),
-          ],
-        ),
+      bottomNavigationBar: FloatingPillNav(
+        currentIndex: _currentIndex,
+        onSelected: _onDestinationSelected,
+        items: _navItems,
       ),
     );
   }
 }
+
+const List<PillNavItem> _navItems = [
+  PillNavItem(
+    label: 'Katalog',
+    icon: Icons.storefront_outlined,
+    selectedIcon: Icons.storefront_rounded,
+  ),
+  PillNavItem(
+    label: 'Pesanan',
+    icon: Icons.local_shipping_outlined,
+    selectedIcon: Icons.local_shipping_rounded,
+  ),
+  PillNavItem(
+    label: 'Riwayat',
+    icon: Icons.history_rounded,
+    selectedIcon: Icons.history_rounded,
+  ),
+  PillNavItem(
+    label: 'Profil',
+    icon: Icons.person_outline_rounded,
+    selectedIcon: Icons.person_rounded,
+  ),
+];
+
