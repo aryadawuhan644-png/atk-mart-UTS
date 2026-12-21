@@ -99,7 +99,7 @@ class _PillNavButton extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           padding: EdgeInsets.symmetric(horizontal: selected ? 16 : 12),
           decoration: BoxDecoration(
-            color: selected ? AppColors.emeraldSoft : Colors.transparent,
+            color: selected ? AppColors.primarySoft : Colors.transparent,
             borderRadius: BorderRadius.circular(AppRadius.pill),
           ),
           child: Row(
