@@ -27,6 +27,7 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
   bool _withPhoto = false;
   List<Map<String, dynamic>> _items = [];
   String? _error;
+  int _loadRequestId = 0;
 
   @override
   void initState() {
@@ -35,6 +36,7 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
   }
 
   Future<void> _load() async {
+    final requestId = ++_loadRequestId;
     setState(() {
       _loading = true;
       _error = null;
@@ -45,7 +47,7 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
         rating: _filterRating,
         withPhoto: _withPhoto,
       );
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
       final summary = (data['summary'] as Map<String, dynamic>?) ?? {};
       final rawItems = (data['items'] as List<dynamic>?) ?? [];
       setState(() {
@@ -55,7 +57,7 @@ class _ProdukUlasanPageState extends State<ProdukUlasanPage> {
         _loading = false;
       });
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || requestId != _loadRequestId) return;
       setState(() {
         _loading = false;
         _error = formatAppErrorMessage(error);

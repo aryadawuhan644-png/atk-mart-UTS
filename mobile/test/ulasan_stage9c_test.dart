@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,6 +101,74 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ulasan setelah berhasil dimuat'), findsOneWidget);
+  });
+
+  testWidgets('ProdukUlasanPage mengabaikan hasil filter yang lebih lama', (tester) async {
+    final initialResponse = Completer<http.Response>();
+    var requestCount = 0;
+    LayananApi.setMockClient(MockClient((req) {
+      requestCount++;
+      if (requestCount == 1) return initialResponse.future;
+      return Future.value(
+        http.Response(
+          jsonEncode({
+            'status': 'sukses',
+            'code': '200',
+            'data': {
+              'summary': {'rating_rata_rata': 5, 'total_ulasan': 1},
+              'items': [
+                {
+                  'id': 2,
+                  'produk_id': 10,
+                  'rating': 5,
+                  'komentar': 'Hasil filter terbaru',
+                  'nama_pembeli': 'Budi',
+                  'fotos': [],
+                },
+              ],
+            },
+          }),
+          200,
+        ),
+      );
+    }));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ProdukUlasanPage(produkId: 10, namaProduk: 'Pulpen Gel'),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(find.text('Dengan Foto'));
+    await tester.pumpAndSettle();
+    expect(find.text('Hasil filter terbaru'), findsOneWidget);
+
+    initialResponse.complete(
+      http.Response(
+        jsonEncode({
+          'status': 'sukses',
+          'code': '200',
+          'data': {
+            'summary': {'rating_rata_rata': 4, 'total_ulasan': 1},
+            'items': [
+              {
+                'id': 1,
+                'produk_id': 10,
+                'rating': 4,
+                'komentar': 'Hasil lama',
+                'nama_pembeli': 'Ani',
+                'fotos': [],
+              },
+            ],
+          },
+        }),
+        200,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Hasil filter terbaru'), findsOneWidget);
+    expect(find.text('Hasil lama'), findsNothing);
   });
 
   testWidgets('UlasanFormPage merender rating bintang dan kolom komentar', (tester) async {
