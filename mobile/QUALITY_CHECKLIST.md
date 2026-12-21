@@ -210,3 +210,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 206. run flutter analyze for the mobile project.
 - [ ] 207. run the smallest relevant widget or unit test.
 - [ ] 208. use existing AppColors constants for mobile styling.
+- [ ] 209. use existing AppRadius constants for consistent corners.
