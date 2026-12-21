@@ -91,3 +91,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 087. run the smallest relevant widget or unit test.
 - [ ] 088. use existing AppColors constants for mobile styling.
 - [ ] 089. use existing AppRadius constants for consistent corners.
+- [ ] 090. reuse existing AppDecor helpers for cards.
