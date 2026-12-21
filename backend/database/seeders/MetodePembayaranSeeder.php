@@ -14,24 +14,23 @@ class MetodePembayaranSeeder extends Seeder
     {
         $metodeList = [
             [
-                'id' => 1,
                 'kode' => 'tunai_di_tempat',
                 'nama' => 'Tunai di Tempat (COD)',
             ],
             [
-                'id' => 2,
                 'kode' => 'transfer_manual',
                 'nama' => 'Transfer Bank Manual',
+            ],
+            [
+                'kode' => 'qris',
+                'nama' => 'QRIS (Midtrans)',
             ],
         ];
 
         foreach ($metodeList as $item) {
             MetodePembayaran::updateOrCreate(
                 ['kode' => $item['kode']],
-                [
-                    'id' => $item['id'],
-                    'nama' => $item['nama'],
-                ]
+                ['nama' => $item['nama']]
             );
         }
     }

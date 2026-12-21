@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Models\MetodePembayaran;
 use App\Models\Pesanan;
 use App\Models\PesananDetail;
 use App\Models\RiwayatStatusPesanan;
@@ -14,6 +15,9 @@ class PesananSeeder extends Seeder
      */
     public function run(): void
     {
+        $codId = MetodePembayaran::where('kode', 'tunai_di_tempat')->value('id') ?? 1;
+        $transferId = MetodePembayaran::where('kode', 'transfer_manual')->value('id') ?? 2;
+
         $pesananData = [
             // Pesanan 1: Status menunggu_pembayaran
             [
@@ -25,7 +29,7 @@ class PesananSeeder extends Seeder
                     'kota' => 'Kota Malang',
                     'wilayah_id' => 1, // Lowokwaru
                     'kurir_id' => 2,   // Kurir Reguler
-                    'metode_pembayaran_id' => 2, // Transfer Manual
+                    'metode_pembayaran_id' => $transferId, // Transfer Manual
                     'subtotal' => 34000,
                     'ongkos_kirim' => 5000,
                     'total' => 39000,
@@ -73,7 +77,7 @@ class PesananSeeder extends Seeder
                     'kota' => 'Kota Malang',
                     'wilayah_id' => 2, // Klojen
                     'kurir_id' => 1,   // Kurir Instan Motor
-                    'metode_pembayaran_id' => 2, // Transfer Manual
+                    'metode_pembayaran_id' => $transferId, // Transfer Manual
                     'subtotal' => 67500,
                     'ongkos_kirim' => 10000,
                     'total' => 77500,
@@ -123,7 +127,7 @@ class PesananSeeder extends Seeder
                     'kota' => 'Kota Malang',
                     'wilayah_id' => 3, // Blimbing
                     'kurir_id' => 2,   // Kurir Reguler
-                    'metode_pembayaran_id' => 1, // Tunai di Tempat (COD)
+                    'metode_pembayaran_id' => $codId, // Tunai di Tempat (COD)
                     'subtotal' => 65000,
                     'ongkos_kirim' => 5000,
                     'total' => 70000,
