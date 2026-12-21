@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../core/connectivity_state.dart';
+import '../theme/app_theme.dart';
 
 class OfflineBanner extends StatefulWidget {
   final VoidCallback? onReconnect;
@@ -29,7 +30,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Koneksi pulih. Memperbarui data terbaru dari server...'),
-          backgroundColor: Color(0xFF15803D),
+          backgroundColor: AppColors.success,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -37,7 +38,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Masih offline. Tidak dapat terhubung ke server.'),
-          backgroundColor: Color(0xFFB45309),
+          backgroundColor: AppColors.warning,
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -57,7 +58,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
                 ? ' • Tersimpan ${DateFormat('dd/MM HH:mm').format(savedAt.toLocal())}'
                 : '';
             return Material(
-              color: const Color(0xFFFEF3C7),
+              color: AppColors.warningSoft,
               child: SafeArea(
                 bottom: false,
                 child: Container(
@@ -65,13 +66,13 @@ class _OfflineBannerState extends State<OfflineBanner> {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: const BoxDecoration(
                     border: Border(
-                      bottom: BorderSide(color: Color(0xFFF59E0B), width: 1),
+                      bottom: BorderSide(color: AppColors.warningBorder, width: 1),
                     ),
                   ),
                   child: Row(
                     children: [
                       const Icon(Icons.cloud_off_rounded,
-                          size: 18, color: Color(0xFFB45309)),
+                          size: 18, color: AppColors.warning),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
@@ -79,7 +80,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
                           style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Color(0xFF92400E),
+                            color: AppColors.warning,
                           ),
                         ),
                       ),
@@ -87,7 +88,7 @@ class _OfflineBannerState extends State<OfflineBanner> {
                       TextButton(
                         onPressed: _isChecking ? null : _retry,
                         style: TextButton.styleFrom(
-                          foregroundColor: const Color(0xFF92400E),
+                          foregroundColor: AppColors.warning,
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           minimumSize: Size.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
