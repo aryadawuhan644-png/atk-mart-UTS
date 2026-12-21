@@ -177,3 +177,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 173. provide concise accessible labels for controls.
 - [ ] 174. verify contrast for text and semantic status colors.
 - [ ] 175. preserve navigation behavior for the main buyer flow.
+- [ ] 176. preserve navigation behavior for the main manager flow.
