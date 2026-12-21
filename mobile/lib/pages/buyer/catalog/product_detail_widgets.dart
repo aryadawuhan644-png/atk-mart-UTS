@@ -585,7 +585,7 @@ class StickyPurchaseBar extends StatelessWidget {
                   children: [
                     // Pill Quantity Stepper
                     Container(
-                      height: 38,
+                      height: 50,
                       decoration: BoxDecoration(
                         color: AppColors.background,
                         borderRadius: BorderRadius.circular(AppRadius.pill),
@@ -597,8 +597,8 @@ class StickyPurchaseBar extends StatelessWidget {
                           IconButton(
                             icon: const Icon(Icons.remove_rounded, size: 17),
                             constraints: const BoxConstraints(
-                              minWidth: 38,
-                              minHeight: 38,
+                              minWidth: 48,
+                              minHeight: 48,
                             ),
                             padding: EdgeInsets.zero,
                             onPressed: canDecrease ? onDecrease : null,
@@ -619,8 +619,8 @@ class StickyPurchaseBar extends StatelessWidget {
                           IconButton(
                             icon: const Icon(Icons.add_rounded, size: 17),
                             constraints: const BoxConstraints(
-                              minWidth: 38,
-                              minHeight: 38,
+                              minWidth: 48,
+                              minHeight: 48,
                             ),
                             padding: EdgeInsets.zero,
                             onPressed: canIncrease ? onIncrease : null,
