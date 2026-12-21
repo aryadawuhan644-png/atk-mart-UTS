@@ -56,6 +56,21 @@ class _WishlistPageState extends ConsumerState<WishlistPage> {
     );
   }
 
+  Future<void> _removeFromWishlist(Product p) async {
+    try {
+      await ref.read(wishlistProvider.notifier).toggle(p);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(formatAppErrorMessage(error)),
+          backgroundColor: AppColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(wishlistProvider);
@@ -138,9 +153,7 @@ class _WishlistPageState extends ConsumerState<WishlistPage> {
                                   context,
                                   ProdukDetailPage(produk: p),
                                 ),
-                                onRemove: () => ref
-                                    .read(wishlistProvider.notifier)
-                                    .toggle(p),
+                                onRemove: () => _removeFromWishlist(p),
                                 onAddToCart: () => _addToCart(p),
                               );
                             },
