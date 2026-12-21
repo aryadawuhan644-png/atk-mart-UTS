@@ -45,3 +45,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 041. confirm the mobile UI remains unchanged in behavior.
 - [ ] 042. preserve existing API request and response contracts.
 - [ ] 043. verify the change stays within the mobile folder.
+- [ ] 044. avoid touching backend database or production configuration.
