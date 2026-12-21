@@ -185,3 +185,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 181. confirm the mobile UI remains unchanged in behavior.
 - [ ] 182. preserve existing API request and response contracts.
 - [ ] 183. verify the change stays within the mobile folder.
+- [ ] 184. avoid touching backend database or production configuration.
