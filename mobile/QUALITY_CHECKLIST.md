@@ -194,3 +194,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 190. reuse existing AppDecor helpers for cards.
 - [ ] 191. preserve loading empty and error states.
 - [ ] 192. keep keyboard and input focus behavior predictable.
+- [ ] 193. provide concise accessible labels for controls.
