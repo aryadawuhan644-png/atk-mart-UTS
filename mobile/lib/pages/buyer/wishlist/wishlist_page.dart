@@ -163,7 +163,7 @@ class _WishlistItemCard extends StatelessWidget {
       color: Colors.transparent,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(18),
         child: Container(
           decoration: AppDecor.tile(),
           padding: const EdgeInsets.all(12),
