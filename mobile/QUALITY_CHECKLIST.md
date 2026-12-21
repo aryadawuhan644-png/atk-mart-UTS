@@ -92,3 +92,4 @@ Atomic documentation items for mobile maintenance and validation.
 - [ ] 088. use existing AppColors constants for mobile styling.
 - [ ] 089. use existing AppRadius constants for consistent corners.
 - [ ] 090. reuse existing AppDecor helpers for cards.
+- [ ] 091. preserve loading empty and error states.
