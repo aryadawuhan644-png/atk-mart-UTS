@@ -108,8 +108,8 @@ Widget buildPaymentStatusBadge(String? statusPembayaran) {
       label = s.toUpperCase();
       break;
     default:
-      bg = AppColors.primarySoft;
-      color = AppColors.primary;
+      bg = AppColors.warningSoft;
+      color = AppColors.warning;
       label = 'MENUNGGU PEMBAYARAN';
   }
   return Container(
