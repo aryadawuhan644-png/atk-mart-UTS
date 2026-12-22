@@ -32,6 +32,7 @@ Proyek ini disusun sebagai Tugas Pengganti UTS mata kuliah Pemrograman Aplikasi 
 | 4 | Anggun Tri Pratiwi | 24102026 |
 | 5 | Dewi Nafiatul Khusnaini | 24102031 |
 | 6 | Salma Nurul Aliyah | 24102036 |
+| 7 | Devita Dwi Putri Setyaningsih | 24102024 |
 
 ## 2. Domain Bisnis dan Aturan Bisnis Khas
 
